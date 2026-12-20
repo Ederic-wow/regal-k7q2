@@ -27,11 +27,13 @@
     for (const p of pakete) {
       const members = (p.spiele || []).slice();
       const way = members.length > 0 && members.every((s) => WAY.has(status(s)));
-      units.push({kind: 'paket', id: p.id, name: p.name, members, betrag: Number(p.betrag) || 0, cur: String(p.waehrung || 'EUR').toUpperCase(), ca: Boolean(p.ca), hinweis: p.hinweis || '', group: way ? 'weg' : 'regal'});
+      /* Alle Spiele des Pakets abgegeben (verkauft, verschenkt …): zählt nicht mehr zum Regalwert */
+      const gone = members.length > 0 && members.every((s) => !OWN.has(status(s)) && !WAY.has(status(s)));
+      units.push({kind: 'paket', id: p.id, name: p.name, members, betrag: Number(p.betrag) || 0, cur: String(p.waehrung || 'EUR').toUpperCase(), ca: Boolean(p.ca), hinweis: p.hinweis || '', group: gone ? 'ab' : way ? 'weg' : 'regal'});
     }
     for (const [name, e] of Object.entries(einzeln)) {
       if (!e || paketOf.has(name)) continue;
-      units.push({kind: 'einzeln', name, members: [name], betrag: Number(e.betrag) || 0, cur: String(e.waehrung || 'EUR').toUpperCase(), ca: Boolean(e.ca), hinweis: e.hinweis || '', group: WAY.has(status(name)) ? 'weg' : 'regal'});
+      units.push({kind: 'einzeln', name, members: [name], betrag: Number(e.betrag) || 0, cur: String(e.waehrung || 'EUR').toUpperCase(), ca: Boolean(e.ca), hinweis: e.hinweis || '', group: WAY.has(status(name)) ? 'weg' : OWN.has(status(name)) ? 'regal' : 'ab'});
     }
     const sumPaid = (g) => {
       const s = {EUR: 0, USD: 0, other: {}, ca: false};
@@ -78,6 +80,7 @@
         nl: {n: nlRows.length, sum: nlRows.reduce((a, r) => a + Number(neuOf.get(r.spiel).preis_eur || 0), 0)},
         cmp: {neu: cmp.reduce((a, u) => a + u.neu, 0), paid: cmp.reduce((a, u) => a + u.betrag, 0), n: cmp.length}},
       weg: {n: way.length, neu: neuSum(way), paid: sumPaid('weg')},
+      ab: {n: rows.filter((r) => r.status === 'Verkauft').length, paid: sumPaid('ab')},
       noNeu, missing, top, deals, stand, kaufStand: kauf.stand || '',
       ausgenommen: Array.isArray(kauf.nicht_im_regalwert) ? kauf.nicht_im_regalwert : []
     };
@@ -252,8 +255,12 @@
           return li;
         }), 'rv-fehlt'));
       }
+      /* Abgegebene Spiele: nur der Besitzer sieht den Hinweis; Freunde sehen keine Namen abgegebener Spiele */
+      const goneNames = (ctx.goneNames && ctx.goneNames()) || [];
+      if (owner() && goneNames.length) el.append(h('p', 'pt-box-s rv-note rv-gone', goneNames.length + (goneNames.length === 1 ? ' abgegebenes Spiel zählt' : ' abgegebene Spiele zählen') + ' nicht mit (weder Neupreis noch bezahlt). Liste unter Abgänge.'));
+      if (!owner()) c.ausgenommen = c.ausgenommen.filter((x) => !goneNames.some((n) => String(x).startsWith(n)));
       const foot = h('p', 'rv-foot');
-      foot.textContent = 'Neupreise: Shops laut Recherche, Stand ' + (c.stand ? dShort(c.stand) : '–') + '; günstigstes Angebot ohne Versand, Preis antippen zeigt die Quelle.' +
+      foot.textContent ='Neupreise: Shops laut Recherche, Stand ' + (c.stand ? dShort(c.stand) : '–') + '; günstigstes Angebot ohne Versand, Preis antippen zeigt die Quelle.' +
         (c.kaufStand ? ' Kaufpreise: eigene Angaben, Stand ' + dShort(c.kaufStand) + '; Pakete zählen als ein Kauf, USD wird nicht umgerechnet.' : '') +
         (c.ausgenommen.length ? ' Nicht mitgezählt: ' + c.ausgenommen.join(', ') + '.' : '');
       el.append(foot);

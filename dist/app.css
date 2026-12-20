@@ -663,3 +663,73 @@ body.rp-open > #app, body.rp-open > #lock, body.rp-open > dialog { display: none
 
 /* Überschrift bekommt nach dem Entsperren programmatisch den Fokus (Screenreader) – ohne sichtbaren Rahmen */
 #dash-root h1[tabindex="-1"]:focus, #dash-root [tabindex="-1"]:focus:not(:focus-visible) { outline: none !important; box-shadow: none; }
+
+/* ---------- Abgänge (nur Besitzer) ---------- */
+#tab-abgaenge[hidden], #sr-abg[hidden] { display: none !important; }
+#sr-dock #tab-abgaenge { display: none !important; }
+body:not(.sr-phone) #sr-abg { display: none; }
+#sr-abg[aria-pressed="true"] { background: var(--sr-soft3); color: var(--color-fg); }
+body:not(.sr-owner) #dash-root .bg-chip[data-val="Verkauft"], body:not(.sr-owner) #dash-root [data-grp="verkauft"] { display: none !important; }
+.pt-card .pt-card-add { margin-left: auto; }
+.ab-card-out { flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 1px solid transparent; background: none; color: var(--color-fg-muted); cursor: pointer; }
+.ab-card-out:hover { border-color: var(--bg-line, var(--color-border-line)); color: var(--color-fg); }
+.ab-card-out .pt-i { width: 16px; height: 16px; }
+@media (pointer: coarse), (max-width: 640px) { .ab-card-out { width: 40px; height: 40px; } }
+.ab-card.is-gone { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 2px; font-size: 12px; color: var(--color-fg-muted); }
+.ab-card.is-gone .pt-linkbtn { min-height: 32px; font-size: 12px; padding: 0 2px; }
+.ab-card-t { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; }
+.ab-chip { display: inline-flex; align-items: center; min-height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .01em; background: var(--sr-soft2); color: var(--color-fg); }
+.ab-chip.is-verkauft { background: color-mix(in srgb, var(--bg-c-try, #11a58a) 16%, transparent); }
+.ab-chip.is-verschenkt { background: color-mix(in srgb, var(--bg-c-buy, #e8743b) 16%, transparent); }
+.ab-chip.is-getauscht { background: color-mix(in srgb, var(--bg-c-own, #2f6fd6) 16%, transparent); }
+.ab-pane { display: grid; gap: 16px; min-width: 0; }
+.ab-pane .bg-pane-head .pt-box-s { margin: 6px 0 0; max-width: 60ch; }
+.ab-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ab-kpi-s { font-size: 11.5px; color: var(--color-fg-muted); line-height: 1.35; }
+@media (max-width: 600px) { .ab-kpis { grid-template-columns: 1fr 1fr; } .ab-kpis .pt-kpi:first-child { grid-column: 1 / -1; } }
+.ab-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ab-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ab-item { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: start; padding: 14px; border: 1px solid var(--color-border-line); border-radius: var(--sr-r); background: var(--color-panel); box-shadow: var(--sr-shadow); }
+.ab-item > .bg-cover { filter: saturate(.55); }
+.ab-item-main { display: grid; gap: 6px; min-width: 0; }
+.ab-item-top { display: flex; align-items: center; gap: 8px; }
+.ab-item-t { font-size: 15px; font-weight: 600; line-height: 1.25; }
+.ab-item-m { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; color: var(--color-fg-muted); }
+.ab-erl { color: var(--color-fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ab-item-n { margin: 0; font-size: 12.5px; font-style: italic; line-height: 1.45; color: var(--color-fg-muted); }
+.ab-item-n::before { content: "„"; } .ab-item-n::after { content: "“"; }
+.ab-item-a { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.ab-item-a .pt-i { width: 14px; height: 14px; }
+.ab-dlg-game { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--sr-r); background: var(--sr-soft); }
+.ab-dlg-gt { display: grid; gap: 2px; min-width: 0; }
+.ab-dlg-gt b { font-size: 15px; line-height: 1.25; }
+.ab-dlg-gt small { font-size: 12px; color: var(--color-fg-muted); line-height: 1.4; }
+.ab-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 380px) { .ab-row2 { grid-template-columns: 1fr; } }
+.pt-entry-gone { justify-self: start; font-size: 11px; color: var(--color-fg-muted); padding: 0 7px; border: 1px dashed var(--sr-soft3); border-radius: 999px; }
+.rv-gone { margin-top: -4px; }.ab-act { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 11px 0 9px; border: 0; border-radius: 999px; background: var(--sr-soft2); color: var(--color-fg); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; }
+.ab-act:hover { background: var(--sr-soft3); }
+@media (pointer: coarse) { .ab-act { min-height: 40px; } }.ab-item { row-gap: 8px; }
+.ab-item > .ab-item-a { grid-column: 2; margin-top: 0; }
+@media (max-width: 420px) { .ab-item > .ab-item-a { grid-column: 1 / -1; } }
+/* ---------- Spielkarten als Schachteldeckel (abschaltbar: Klasse .kachel-schachtel am <html>) ---------- */
+.kachel-schachtel #dash-root #regal .bg-gcard > .sr-box { position: relative; flex: none; margin: 12px 18px 0 12px; border-radius: 6px; --edge: #6b6256; transition: transform .2s ease; }
+.kachel-schachtel #dash-root #regal .sr-box > .bg-cover { position: relative; z-index: 2; height: auto; aspect-ratio: 1 / 1; border-radius: 6px; box-shadow: 0 0 0 1px rgb(255 255 255 / .14) inset; }
+.kachel-schachtel #dash-root #regal .sr-box > .bg-cover::after { border-radius: 6px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .18), inset 0 10px 14px -10px rgb(255 255 255 / .4); }
+.kachel-schachtel #dash-root #regal .sr-box::before { /* Seitenwand rechts */
+  content: ""; position: absolute; top: 5px; right: -6px; width: 6px; bottom: -1px; z-index: 1;
+  background: linear-gradient(90deg, rgb(0 0 0 / .38), rgb(0 0 0 / .2)), var(--edge);
+  transform: skewY(45deg); transform-origin: left top; border-radius: 0 2px 2px 0; }
+.kachel-schachtel #dash-root #regal .sr-box::after { /* Seitenwand unten */
+  content: ""; position: absolute; left: 5px; right: -6px; bottom: -6px; height: 6px; z-index: 1;
+  background: linear-gradient(rgb(0 0 0 / .45), rgb(0 0 0 / .3)), var(--edge);
+  transform: skewX(45deg); transform-origin: left top; border-radius: 0 0 2px 2px; }
+.kachel-schachtel #dash-root #regal .sr-box-sh { position: absolute; left: 8%; right: -4%; bottom: -14px; height: 14px; z-index: 0; pointer-events: none;
+  background: radial-gradient(closest-side, rgb(0 0 0 / .28), transparent); filter: blur(2px); transition: transform .2s ease, opacity .2s ease; }
+.kachel-schachtel #dash-root #regal .sr-box + .bg-gcard-body { padding-top: 20px; }
+.kachel-schachtel #dash-root #regal .bg-gcard:hover .sr-box { transform: translateY(-2px); }
+.kachel-schachtel #dash-root #regal .bg-gcard:hover .sr-box-sh { transform: translateY(3px) scaleX(1.04); opacity: .85; }
+.kachel-schachtel #dash-root #regal .bg-gcard:active .sr-box { transform: translateY(0); }
+@media (prefers-color-scheme: dark) { :root.kachel-schachtel:not([data-theme="light"]) #dash-root #regal .sr-box-sh { background: radial-gradient(closest-side, rgb(0 0 0 / .6), transparent); } }
+:root.kachel-schachtel[data-theme="dark"] #dash-root #regal .sr-box-sh { background: radial-gradient(closest-side, rgb(0 0 0 / .6), transparent); }
+@media (prefers-reduced-motion: reduce) { .kachel-schachtel #dash-root #regal .sr-box, .kachel-schachtel #dash-root #regal .sr-box-sh { transition: none; } }@media (max-width: 400px) { .pt-card { flex-wrap: wrap; row-gap: 4px; } .pt-card-info { flex: 1 1 100%; } .pt-card .pt-card-add { margin-left: 0; } .pt-card .ab-card-out { margin-left: auto; } }

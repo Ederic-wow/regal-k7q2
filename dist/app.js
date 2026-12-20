@@ -217,21 +217,30 @@
     setTimeout(() => mount(payload, keys, file, rows), 30); /* kein requestAnimationFrame: läuft in Hintergrund-Tabs nicht */
   };
 
-  const mount = (payload, keys, file, rows) => {
+  const mount = async (payload, keys, file, rows) => {
+    const allRows = rows.slice(); /* alle Zeilen, auch abgegebene (für Cover alter Partien) */
     /* Partien-Modul (partien.js): bekommt Schlüssel und Salz, um plays.enc zu lesen und zu schreiben */
     partien = typeof window.SpieleregalPartien === 'function'
       ? window.SpieleregalPartien({
         rows, DB,
         seal: (plain) => sealBytes(keys, file.salt, file.iter, plain),
         open: async (bytes) => { const f = parse(bytes); if (f.saltHex !== file.saltHex || f.iter !== file.iter) throw new WrongKey('Salz'); return openBytes(keys, f); },
-        WrongKey, BadFile, preise: payload.preise || null
+        WrongKey, BadFile, preise: payload.preise || null, allRows
       })
       : null;
+    /* Abgänge (abgaenge.js): verkaufte/verschenkte Spiele, eigene verschlüsselte Datei abgaenge.enc; nur der Besitzer sieht sie */
+    const abg = typeof window.SpieleregalAbgaenge === 'function' && partien
+      ? window.SpieleregalAbgaenge({rows, allRows, DB, partien,
+        seal: (plain) => sealBytes(keys, file.salt, file.iter, plain),
+        open: async (bytes) => { const f = parse(bytes); if (f.saltHex !== file.saltHex || f.iter !== file.iter) throw new WrongKey('Salz'); return openBytes(keys, f); },
+        WrongKey})
+      : null;
+    if (abg) { try { await abg.prepare(); } catch (e) { console.error('Abgänge vorbereiten', e); } }
     /* Regalwert (regalwert.js): Neupreise und Kaufpreise aus data.enc; ältere data.enc ohne Preise funktionieren weiter */
     const wert = typeof window.SpieleregalWert === 'function' && payload.preise
-      ? window.SpieleregalWert({rows, preise: payload.preise, isOwner: () => Boolean(partien && partien.isOwner && partien.isOwner())})
+      ? window.SpieleregalWert({rows, preise: payload.preise, isOwner: () => Boolean(partien && partien.isOwner && partien.isOwner()), goneNames: () => (abg ? abg.goneNames() : [])})
       : null;
-    const mods = [partien, wert].filter(Boolean);
+    const mods = [partien, wert, abg, kachelMod()].filter(Boolean);
     const wraps = {};
     for (const m of mods) for (const [name, w] of Object.entries(m.wrap || {})) { const prev = wraps[name]; wraps[name] = prev ? (fn) => w(prev(fn)) : w; }
     const hooks = {
@@ -247,11 +256,55 @@
     setTimeout(() => $('app').classList.remove('sr-enter'), 600);
   };
 
+  /* ---------------- Spielkarten im Regal als Schachteldeckel (Seitenwand in der Farbe des Covers) ----------------
+     Abschalten: Klasse "kachel-schachtel" am <html> weglassen (KACHEL_SCHACHTEL = false). */
+  const KACHEL_SCHACHTEL = true;
+  const edgeCache = new Map();
+  const edgeOf = (img) => {
+    try {
+      const cv = document.createElement('canvas'); cv.width = 12; cv.height = 12;
+      const g = cv.getContext('2d', {willReadFrequently: true});
+      g.drawImage(img, 0, 0, 12, 12);
+      const d = g.getImageData(0, 0, 12, 12).data;
+      let r = 0, gr = 0, b = 0, n = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const y = Math.floor(i / 4 / 12), x = (i / 4) % 12;
+        if (x < 8 && y < 8) continue; /* Rand rechts und unten zählt mehr: dort sitzt die Seitenwand */
+        r += d[i]; gr += d[i + 1]; b += d[i + 2]; n++;
+      }
+      if (!n) return null;
+      const k = 0.78; /* etwas dunkler, wie Pappe im Schatten */
+      return 'rgb(' + Math.round(r / n * k) + ' ' + Math.round(gr / n * k) + ' ' + Math.round(b / n * k) + ')';
+    } catch (e) { return null; }
+  };
+  const kachelMod = () => {
+    if (!KACHEL_SCHACHTEL) return null;
+    document.documentElement.classList.add('kachel-schachtel');
+    const boxUp = (el) => {
+      el.querySelectorAll('.bg-gcard > .bg-cover').forEach((c) => {
+        const card = c.parentNode;
+        const name = card.dataset.spiel || '';
+        const box = mk('div', 'sr-box');
+        c.before(box);
+        box.append(mk('span', 'sr-box-sh'), c);
+        /* Ersatzfarbe: der Farbton des generierten Covers */
+        const fb = c.style.getPropertyValue('--cv-a');
+        if (fb) box.style.setProperty('--edge', 'color-mix(in oklch, ' + fb + ' 70%, black)');
+        if (edgeCache.has(name)) { box.style.setProperty('--edge', edgeCache.get(name)); return; }
+        const img = c.querySelector('img.bg-cover-img');
+        if (!img) return;
+        const take = () => { const col = edgeOf(img); if (col) { edgeCache.set(name, col); box.style.setProperty('--edge', col); } };
+        if (img.complete && img.naturalWidth) take(); else img.addEventListener('load', take, {once: true});
+      });
+    };
+    return {wrap: {'regal-karten': (orig) => (el) => { orig(el); boxUp(el); }}};
+  };
+
   /* ---------------- App-Rahmen: Kopfleiste, Reiter unten am Handy, aktueller Reiter ---------------- */
   const SVGNS = 'http://www.w3.org/2000/svg';
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-  const SHORT = {regal: 'Regal', spielabend: 'Abend', partien: 'Partien', wunsch: 'Wunsch', antesten: 'Testen', statistik: 'Statistik'};
-  const NAMES = {regal: 'Regal', spielabend: 'Spielabend', partien: 'Partien', wunsch: 'Wunschliste', antesten: 'Antesten', statistik: 'Statistik'};
+  const SHORT = {regal: 'Regal', spielabend: 'Abend', partien: 'Partien', wunsch: 'Wunsch', antesten: 'Testen', statistik: 'Statistik', abgaenge: 'Abgänge'};
+  const NAMES = {regal: 'Regal', spielabend: 'Spielabend', partien: 'Partien', wunsch: 'Wunschliste', antesten: 'Antesten', statistik: 'Statistik', abgaenge: 'Abgänge'};
 
   /* Vor dem Start der Seitenskripte: Legende der Regalansicht als kleine gezeichnete Schlüssel */
   const shellInject = (frag) => {
@@ -353,6 +406,8 @@
         return {status: 'missing', data: null};
       },
       calc(id, spec) { calcs[id] = spec; cache.delete(id); },
+      /* Zeilen wurden geändert (z. B. Abgang): Berechnungen verwerfen und alles neu zeichnen */
+      refreshData() { cache.clear(); runAll(); },
       draw(name, fn) {
         if (fn) {
           const wrap = hooks && hooks.wrap && hooks.wrap[name];

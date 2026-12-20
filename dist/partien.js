@@ -36,7 +36,7 @@
     const monthName = (ym) => new Date(ym + '-15T12:00:00').toLocaleDateString('de-DE', {month: 'long', year: 'numeric'});
     const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
     const unb64 = (s) => { const bin = atob(String(s).replace(/\s+/g, '')); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return u8; };
-    const rowOf = (name) => ctx.rows.find((r) => r.spiel === name) || {spiel: name, status: '', art: 'Spiel'};
+    const rowOf = (name) => ctx.rows.find((r) => r.spiel === name) || (ctx.allRows || []).find((r) => r.spiel === name) || {spiel: name, status: '', art: 'Spiel'};
     const U = () => window.BGU;
 
     /* ---------- Datenmodell ---------- */
@@ -523,6 +523,7 @@
       row.append(coverOf(p.spiel, 'sm'));
       const main = h('span', 'pt-entry-main');
       main.append(h('span', 'pt-entry-t', p.spiel));
+      if (owner && r.status === 'Verkauft') main.append(h('span', 'pt-entry-gone', 'nicht mehr im Regal'));
       if (p.erweiterungen && p.erweiterungen.length) main.append(h('span', 'pt-entry-x', '+ ' + p.erweiterungen.map((e) => (U() && U().expName ? U().expName({spiel: e}, r) : e)).join(', ')));
       const meta = h('span', 'pt-entry-m');
       if (Number(p.dauer) > 0) { const m = h('span'); m.append(svg('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2'), document.createTextNode(U() ? U().fmtDur(p.dauer) : p.dauer + ' Min')); meta.append(m); }
@@ -975,6 +976,6 @@
       window.addEventListener('online', () => { if (S.pending.size) sync(); });
     };
 
-    return {inject, wrap, ready, pendingCount, isOwner};
+    return {inject, wrap, ready, pendingCount, isOwner, remote: () => ({token: S.token, settings: S.settings}), playsList: () => plays(), refresh: () => refresh()};
   };
 })();
