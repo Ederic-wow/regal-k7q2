@@ -24,6 +24,8 @@
       trophy: 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4',
       cloud: 'M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z',
       close: 'M6 6l12 12M18 6L6 18',
+      crown: 'M4 8l4 3.5L12 5l4 6.5L20 8l-1.6 10H5.6zM5.6 20.5h12.8',
+      search: 'M11 17.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM16 16l4.5 4.5',
       gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 13a7.5 7.5 0 0 0 0-2l2-1.5-2-3.4-2.3 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.6a7.4 7.4 0 0 0-1.7 1l-2.3-1-2 3.4 2 1.5a7.5 7.5 0 0 0 0 2l-2 1.5 2 3.4 2.3-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.3 1 2-3.4z'
     };
     const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
@@ -241,7 +243,7 @@
     const syncLine = () => {
       const p = h('div', 'pt-sync');
       if (S.siteError) { p.classList.add('is-bad'); p.append(document.createTextNode(S.siteError)); return p; }
-      if (!isOwner()) { p.append(document.createTextNode('Nur ansehen. Eintragen geht auf dem Gerät mit GitHub-Token (Einstellungen unten).')); return p; }
+      if (!isOwner()) { p.append(document.createTextNode('Nur ansehen. Eintragen geht auf dem Gerät mit GitHub-Token (Einstellungen).')); return p; }
       p.append(svg(I.cloud));
       const n = S.pending.size;
       if (S.syncing) p.append(document.createTextNode('Wird hochgeladen …'));
@@ -256,161 +258,261 @@
       return p;
     };
 
-    const panel = (title, note) => { const c = h('div', 'bg-panel bg-ccard'); c.append(h('h3', 'bg-h3', title)); if (note) c.append(h('p', 'bg-note', note)); return c; };
+    /* Personen: stabile Farbe je Name, runde Initialen */
+    const PCOL = ['#2f6fd6', '#e8743b', '#11a58a', '#8e5bd6', '#d0457a', '#b8860b', '#2f8fa6', '#5f8f2a', '#c0563a', '#5a6acf'];
+    const nhash = (s) => { let x = 2166136261; for (const ch of String(s).toLowerCase()) { x ^= ch.codePointAt(0); x = Math.imul(x, 16777619); } return x >>> 0; };
+    const pcol = (name) => PCOL[nhash(name) % PCOL.length];
+    const avatar = (name, cls) => {
+      const a = h('span', 'pt-av' + (cls ? ' ' + cls : ''));
+      const parts = String(name).trim().split(/\s+/);
+      a.textContent = ((parts[0] || '?').charAt(0) + (parts.length > 1 ? parts[parts.length - 1].charAt(0) : '')).toUpperCase();
+      a.style.setProperty('--av', pcol(name));
+      a.setAttribute('aria-hidden', 'true');
+      return a;
+    };
+    const coverOf = (name, size) => (U() && U().cover ? U().cover(rowOf(name), size || 'sm') : h('span', 'bg-cover is-sm'));
+    const durOf = (p) => (Number(p.dauer) > 0 ? Number(p.dauer) : Number(rowOf(p.spiel).dauer) > 0 ? Number(rowOf(p.spiel).dauer) : 0);
+    const fmtNum = (v) => (Math.round(v * 10) / 10).toLocaleString('de-DE');
+    const card = (title, sub, cls) => {
+      const c = h('section', 'pt-box' + (cls ? ' ' + cls : ''));
+      const hd = h('div', 'pt-box-h');
+      hd.append(h('h3', 'pt-box-t', title));
+      if (sub) hd.append(h('p', 'pt-box-s', sub));
+      c.append(hd);
+      return c;
+    };
+    const emptyBox = (title, text, icon) => {
+      const m = h('div', 'pt-empty');
+      if (icon) m.append(svg(icon));
+      m.append(h('b', null, title), h('span', null, text));
+      return m;
+    };
+
+    /* Aktivität: Kalender der letzten Wochen (eine Spalte je Woche, Mo–So) */
+    const heatmap = (box, st) => {
+      const counts = new Map();
+      for (const p of st.ps) counts.set(p.datum, (counts.get(p.datum) || 0) + 1);
+      const w = Math.max(240, box.clientWidth - 2);
+      const weeks = Math.max(10, Math.min(53, Math.floor((w - 22 + 3) / 17)));
+      const end = new Date(today() + 'T12:00:00');
+      const dow = (end.getDay() + 6) % 7; /* Mo = 0 */
+      const start = new Date(end); start.setDate(end.getDate() - dow - (weeks - 1) * 7);
+      const grid = h('div', 'pt-heat');
+      grid.style.setProperty('--weeks', String(weeks));
+      grid.setAttribute('role', 'img');
+      let nights = 0, inRange = 0;
+      const months = h('div', 'pt-heat-m'); months.style.setProperty('--weeks', String(weeks));
+      let lastM = -1;
+      for (let wk = 0; wk < weeks; wk++) {
+        const d0 = new Date(start); d0.setDate(start.getDate() + wk * 7);
+        const m = d0.getMonth();
+        if (m !== lastM) {
+          if (lastM !== -1 || d0.getDate() <= 7) { const lab = h('span', null, d0.toLocaleDateString('de-DE', {month: 'short'}).replace('.', '')); lab.style.gridColumn = String(wk + 2); months.append(lab); }
+          lastM = m;
+        }
+      }
+      for (const [i, lab] of ['Mo', '', 'Mi', '', 'Fr', '', ''].entries()) { const l = h('span', 'pt-heat-d', lab); l.style.gridRow = String(i + 1); l.style.gridColumn = '1'; grid.append(l); }
+      for (let wk = 0; wk < weeks; wk++) {
+        for (let d = 0; d < 7; d++) {
+          const day = new Date(start); day.setDate(start.getDate() + wk * 7 + d);
+          const c = h('i');
+          c.style.gridRow = String(d + 1); c.style.gridColumn = String(wk + 2);
+          if (day > end) { c.className = 'is-future'; grid.append(c); continue; }
+          const iso = new Date(day.getTime() - day.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+          const n = counts.get(iso) || 0;
+          if (n) { nights++; inRange += n; c.className = 'l' + Math.min(3, n); c.title = fmtDate(iso, true) + ': ' + n + (n === 1 ? ' Partie' : ' Partien'); }
+          grid.append(c);
+        }
+      }
+      grid.setAttribute('aria-label', 'Aktivität der letzten ' + weeks + ' Wochen: ' + nights + ' Spieleabende, ' + inRange + ' Partien');
+      const leg = h('div', 'pt-heat-leg');
+      leg.append(h('span', null, nights + (nights === 1 ? ' Spieleabend' : ' Spieleabende') + ' in ' + weeks + ' Wochen'), h('span', 'pt-spacer'));
+      const sc = h('span', 'pt-heat-sc'); sc.append(h('small', null, 'wenig'));
+      for (const l of ['', 'l1', 'l2', 'l3']) sc.append(h('i', l));
+      sc.append(h('small', null, 'viel'));
+      leg.append(sc);
+      const wrap = h('div', 'pt-heat-wrap');
+      wrap.append(months, grid);
+      box.append(wrap, leg);
+    };
 
     const drawPane = (el) => {
       const st = stats();
       el.replaceChildren();
+      const owner = isOwner();
       /* Kopf */
-      const head = h('div', 'bg-pane-head');
+      const head = h('div', 'bg-pane-head pt-head');
       const hl = h('div'); hl.append(h('p', 'bg-eyebrow', 'Partien'), h('h2', 'bg-h2', 'Was auf den Tisch kam'));
-      head.append(hl);
-      if (isOwner()) {
-        const add = h('button', 'pt-btn'); add.type = 'button'; add.id = 'pt-add-top';
-        add.append(svg(I.plus), document.createTextNode('Partie eintragen'));
-        add.addEventListener('click', () => openEditor());
-        head.append(add);
-      }
       const tools = h('div', 'pt-tools');
-      const bPdf = h('button', 'pt-btn is-ghost'); bPdf.type = 'button'; bPdf.id = 'pt-report';
+      const bPdf = h('button', 'pt-btn is-ghost is-sm'); bPdf.type = 'button'; bPdf.id = 'pt-report';
       bPdf.append(svg('M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6'), document.createTextNode('Statistik als PDF'));
       bPdf.addEventListener('click', () => openReport(true));
-      const bExp = h('button', 'pt-btn is-ghost'); bExp.type = 'button'; bExp.id = 'pt-export';
-      bExp.append(svg('M12 4v11M7 10l5 5 5-5M5 20h14'), document.createTextNode('Partien exportieren'));
+      const bExp = h('button', 'pt-btn is-ghost is-sm'); bExp.type = 'button'; bExp.id = 'pt-export';
+      bExp.append(svg('M12 4v11M7 10l5 5 5-5M5 20h14'), document.createTextNode('Exportieren'));
+      bExp.setAttribute('aria-label', 'Partien exportieren');
       bExp.addEventListener('click', openExport);
       tools.append(bPdf, bExp);
-      el.append(head, syncLine(), tools);
+      head.append(hl, tools);
+      el.append(head, syncLine());
 
       if (!st.ps.length) {
-        const m = h('div', 'bg-msg');
-        m.append(h('b', null, S.loaded ? 'Noch keine Partien' : 'Partien werden geladen …'),
-          document.createTextNode(isOwner() ? 'Tippe auf „Partie eintragen“ oder auf „+ Partie“ an einer Spielkarte.' : 'Hier erscheinen die Partien, sobald welche eingetragen sind.'));
-        el.append(m);
+        el.append(emptyBox(S.loaded ? 'Noch keine Partien' : 'Partien werden geladen …',
+          S.loaded ? (owner ? 'Tippe unten rechts auf „+“ oder an einer Spielkarte auf „Partie“. Hier entsteht dann eure Chronik.' : 'Sobald Partien eingetragen sind, stehen sie hier mit Siegern und Punkten.') : '',
+          I.dice));
+        if (S.loaded) {
+          const n = ctx.rows.filter((r) => r.status === 'Besitze' && r.art === 'Spiel').length;
+          if (n) el.append(h('p', 'pt-box-s pt-center', n + ' eigene Spiele warten auf ihre erste Partie.'));
+        }
+        const tn0 = document.querySelector('.pt-tabn'); if (tn0) tn0.textContent = '0';
+        return;
       }
 
       /* Kennzahlen */
-      if (st.ps.length) {
-        const k = h('div', 'bg-kpis');
-        const ym = today().slice(0, 7);
-        const top = Array.from(st.perGame.values()).sort((a, b) => b.n - a.n || b.last.localeCompare(a.last))[0];
-        const kpi = (v, l, text) => { const d = h('div', 'bg-kpi'); d.append(h('p', 'bg-kpi-v' + (text ? ' is-text' : ''), v), h('p', 'bg-kpi-l', l)); return d; };
-        k.append(kpi(String(st.ps.length), st.ps.length === 1 ? 'Partie insgesamt' : 'Partien insgesamt'),
-          kpi(String(st.perGame.size), 'verschiedene Spiele'),
-          kpi(String(st.ps.filter((p) => String(p.datum).startsWith(ym)).length), 'Partien diesen Monat'),
-          kpi(top ? top.spiel : '—', top ? 'am meisten gespielt (' + top.n + '×)' : 'am meisten gespielt', true));
-        el.append(k);
+      const nightsSet = new Set(st.ps.map((p) => p.datum));
+      const hours = st.ps.reduce((s, p) => s + durOf(p), 0) / 60;
+      const k = h('div', 'pt-kpis');
+      const kpi = (v, l, color) => { const d = h('div', 'pt-kpi'); d.style.setProperty('--k', color); d.append(h('b', null, v), h('span', null, l)); return d; };
+      k.append(kpi(String(st.ps.length), st.ps.length === 1 ? 'Partie' : 'Partien', 'var(--bg-c-own, #2f6fd6)'),
+        kpi(String(nightsSet.size), nightsSet.size === 1 ? 'Spieleabend' : 'Spieleabende', 'var(--bg-c-buy, #e8743b)'),
+        kpi(String(st.perGame.size), st.perGame.size === 1 ? 'Spiel' : 'verschiedene Spiele', 'var(--bg-c-try, #11a58a)'),
+        kpi(hours ? fmtNum(hours) : '–', 'Stunden gespielt', 'var(--cds-chart-7, #6a4ce2)'));
+      el.append(k);
 
-        const charts = h('div', 'bg-charts');
-        /* Partien pro Monat (letzte 12 Monate) */
-        const pm = panel('Partien pro Monat', 'Die letzten zwölf Monate.');
-        const months = [];
-        const d0 = new Date(); d0.setDate(15);
-        for (let i = 11; i >= 0; i--) { const d = new Date(d0); d.setMonth(d0.getMonth() - i); months.push(d.toISOString().slice(0, 7)); }
-        const cnt = months.map((m) => st.ps.filter((p) => String(p.datum).startsWith(m)).length);
-        const max = Math.max(1, ...cnt);
-        const bars = h('div', 'pt-months'); bars.setAttribute('role', 'img');
-        bars.setAttribute('aria-label', 'Partien pro Monat: ' + months.map((m, i) => monthName(m) + ' ' + cnt[i]).join(', '));
-        months.forEach((m, i) => {
-          const c = h('div', 'pt-month');
-          const bar = h('i'); bar.style.height = (cnt[i] / max * 100) + '%'; if (!cnt[i]) bar.classList.add('is-zero');
-          const lab = new Date(m + '-15T12:00:00').toLocaleDateString('de-DE', {month: 'short'}).replace('.', '');
-          c.append(h('b', null, cnt[i] ? String(cnt[i]) : ''), h('span', 'pt-month-bar'), h('small', null, lab));
-          c.querySelector('.pt-month-bar').append(bar);
-          bars.append(c);
+      /* Lieblinge: Cover-Leiste */
+      const gl = Array.from(st.perGame.values()).sort((a, b) => b.n - a.n || b.last.localeCompare(a.last)).slice(0, 12);
+      const fav = card('Am meisten gespielt', 'Nach Anzahl Partien, bei Gleichstand das zuletzt gespielte zuerst.', 'pt-favbox');
+      const strip = h('div', 'pt-strip');
+      gl.forEach((g, i) => {
+        const t = h(owner ? 'button' : 'div', 'pt-tile');
+        if (owner) { t.type = 'button'; t.setAttribute('aria-label', g.spiel + ': ' + g.n + '× gespielt. Partie eintragen'); t.addEventListener('click', () => openEditor(null, g.spiel)); }
+        const cv = h('span', 'pt-tile-c'); cv.append(coverOf(g.spiel, 'sm'), h('span', 'pt-tile-n', g.n + '×'));
+        if (i < 3) cv.append(h('span', 'pt-tile-r r' + (i + 1), String(i + 1)));
+        t.append(cv, h('span', 'pt-tile-t', g.spiel), h('small', 'pt-tile-d', 'zuletzt ' + shortDate(g.last)));
+        strip.append(t);
+      });
+      fav.append(strip);
+      el.append(fav);
+
+      const charts = h('div', 'pt-grid');
+      /* Aktivität */
+      const act = card('Wann gespielt wurde', null, 'pt-actbox');
+      charts.append(act);
+      /* Siege pro Person */
+      const sw = card('Siege pro Person', 'Partien gegeneinander; Koop zählt gemeinsam.');
+      if (!st.people.length) sw.append(emptyBox('Noch keine Siege', 'Sobald Partien mit Mitspielern gegeneinander eingetragen sind, steht hier die Rangliste.'));
+      const pl = h('div', 'pt-people');
+      const wmax = Math.max(1, ...st.people.map((x) => x.w));
+      st.people.slice(0, 10).forEach((x, i) => {
+        const r = h('div', 'pt-person');
+        const bar = h('span', 'pt-person-bar'); const f = h('i'); f.style.width = (x.w / wmax * 100) + '%'; f.style.background = pcol(x.name); bar.append(f);
+        const nm = h('span', 'pt-person-n'); nm.append(h('b', null, x.name), bar);
+        const v = h('span', 'pt-person-v'); v.append(h('b', null, String(x.w)), h('small', null, 'von ' + x.n + ' · ' + Math.round(x.n ? x.w / x.n * 100 : 0) + ' %'));
+        r.append(avatar(x.name), nm, v);
+        if (i === 0 && x.w > 0) r.classList.add('is-top');
+        pl.append(r);
+      });
+      sw.append(pl);
+      if (st.koopWin || st.koopLoss) {
+        const kp = h('div', 'pt-koopsum');
+        const tot = st.koopWin + st.koopLoss;
+        const ring = h('span', 'pt-ring'); ring.style.setProperty('--p', String(Math.round(st.koopWin / tot * 100)));
+        ring.append(h('b', null, Math.round(st.koopWin / tot * 100) + '%'));
+        const tx = h('span'); tx.append(h('b', null, 'Koop'), h('small', null, st.koopWin + ' gewonnen · ' + st.koopLoss + ' verloren'));
+        kp.append(ring, tx);
+        sw.append(kp);
+      }
+      charts.append(sw);
+      el.append(charts);
+      heatmap(act, st);
+
+      /* Im Regal, aber noch nie gespielt: Cover-Raster */
+      const never = ctx.rows.filter((r) => r.status === 'Besitze' && r.art === 'Spiel' && !st.perGame.has(r.spiel)).sort((a, b) => a.spiel.localeCompare(b.spiel, 'de'));
+      const np = card('Im Regal, aber noch nie gespielt', never.length ? never.length + (never.length === 1 ? ' eigenes Spiel wartet' : ' eigene Spiele warten') + ' noch auf die erste Partie.' : 'Jedes eigene Spiel war schon auf dem Tisch. Stark!');
+      if (never.length) {
+        const shelf = h('div', 'pt-shelf');
+        const NMAX = S.neverAll ? never.length : 12;
+        never.slice(0, NMAX).forEach((r) => {
+          const t = h(owner ? 'button' : 'div', 'pt-tile is-never');
+          if (owner) { t.type = 'button'; t.setAttribute('aria-label', r.spiel + ': Partie eintragen'); t.addEventListener('click', () => openEditor(null, r.spiel)); }
+          const cv = h('span', 'pt-tile-c'); cv.append(coverOf(r.spiel, 'sm'));
+          t.append(cv, h('span', 'pt-tile-t', r.spiel));
+          shelf.append(t);
         });
-        pm.append(bars);
-        /* Am meisten gespielt */
-        const mp = panel('Am meisten gespielt', 'Anzahl Partien und wann zuletzt.');
-        const gl = Array.from(st.perGame.values()).sort((a, b) => b.n - a.n || b.last.localeCompare(a.last)).slice(0, 10);
-        const gmax = Math.max(1, ...gl.map((g) => g.n));
-        const list = h('div', 'pt-rank');
-        for (const g of gl) {
-          const r = h('div', 'pt-rank-r');
-          const n = h('span', 'pt-rank-n', g.spiel); n.title = g.spiel;
-          const t = h('span', 'pt-rank-t'); const i = h('i'); i.style.width = (g.n / gmax * 100) + '%'; t.append(i);
-          r.append(n, t, h('span', 'pt-rank-v', g.n + '×'), h('small', 'pt-rank-d', fmtDate(g.last)));
-          list.append(r);
-        }
-        mp.append(list);
-        /* Siege pro Person */
-        const sw = panel('Siege pro Person', 'Nur Partien gegeneinander. Koop-Ergebnisse stehen darunter.');
-        const pl = h('div', 'pt-rank');
-        if (!st.people.length) pl.append(h('p', 'bg-note', 'Noch keine Partie mit Mitspielern gegeneinander.'));
-        for (const x of st.people.slice(0, 12)) {
-          const r = h('div', 'pt-rank-r');
-          const t = h('span', 'pt-rank-t is-win'); const i = h('i'); i.style.width = (x.n ? x.w / x.n * 100 : 0) + '%'; t.append(i);
-          r.append(h('span', 'pt-rank-n', x.name), t, h('span', 'pt-rank-v', String(x.w)), h('small', 'pt-rank-d', 'aus ' + x.n));
-          pl.append(r);
-        }
-        sw.append(pl);
-        if (st.koopWin || st.koopLoss) sw.append(h('p', 'bg-note', 'Koop: ' + st.koopWin + ' gewonnen, ' + st.koopLoss + ' verloren.'));
-        /* Im Regal, aber noch nie gespielt */
-        const never = ctx.rows.filter((r) => r.status === 'Besitze' && r.art === 'Spiel' && !st.perGame.has(r.spiel)).sort((a, b) => a.spiel.localeCompare(b.spiel, 'de'));
-        const np = panel('Im Regal, aber noch nie gespielt', never.length ? never.length + ' eigene Spiele warten noch auf ihre erste Partie.' : 'Jedes eigene Spiel war schon auf dem Tisch.');
-        const ch = h('div', 'pt-never');
-        const NMAX = 12;
-        never.forEach((r, idx) => {
-          const b = h(isOwner() ? 'button' : 'span', 'pt-never-c', r.spiel);
-          if (isOwner()) { b.type = 'button'; b.title = 'Partie eintragen'; b.addEventListener('click', () => openEditor(null, r.spiel)); }
-          if (idx >= NMAX && !S.neverAll) b.hidden = true;
-          ch.append(b);
-        });
-        if (never.length > NMAX && !S.neverAll) {
-          const more = h('button', 'pt-never-c pt-more', 'alle ' + never.length + ' zeigen'); more.type = 'button';
+        np.append(shelf);
+        if (never.length > NMAX) {
+          const more = h('button', 'pt-btn is-ghost is-sm pt-more', 'Alle ' + never.length + ' zeigen'); more.type = 'button';
           more.addEventListener('click', () => { S.neverAll = true; window.dash.draw('partien'); });
-          ch.append(more);
+          np.append(more);
         }
-        np.append(ch);
-        charts.append(pm, mp, sw, np);
-        el.append(charts);
-      } else if (S.loaded) {
-        const never = ctx.rows.filter((r) => r.status === 'Besitze' && r.art === 'Spiel').length;
-        if (never) el.append(h('p', 'bg-note', never + ' eigene Spiele warten noch auf ihre erste Partie.'));
       }
+      el.append(np);
 
-      /* Chronik mit Filtern */
-      if (st.ps.length) {
-        const log = h('div', 'pt-logwrap');
-        const head2 = h('div', 'pt-loghead');
-        head2.append(h('h3', 'bg-h3', 'Chronik'));
-        const sel = h('select', 'dash-select pt-filter'); sel.id = 'pt-filter-spiel'; sel.setAttribute('aria-label', 'Nach Spiel filtern');
-        sel.append(new Option('Alle Spiele', ''));
-        Array.from(st.perGame.keys()).sort((a, b) => a.localeCompare(b, 'de')).forEach((n) => sel.append(new Option(n, n)));
-        sel.value = st.perGame.has(S.filter.spiel) ? S.filter.spiel : '';
-        sel.addEventListener('change', () => { S.filter.spiel = sel.value; window.dash.draw('partien'); });
-        head2.append(sel);
-        log.append(head2);
-        if (st.names.length) {
-          const chips = h('div', 'bg-chips pt-chips'); chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Nach Person filtern');
-          for (const n of ['', ...st.names]) {
-            const b = h('button', 'bg-chip', n || 'alle'); b.type = 'button';
-            b.setAttribute('aria-pressed', String(S.filter.spieler === n));
-            b.addEventListener('click', () => { S.filter.spieler = n; window.dash.draw('partien'); });
-            chips.append(b);
-          }
-          log.append(chips);
+      /* Chronik: nach Spieleabend (Datum) gruppiert, mit Filtern */
+      const log = h('section', 'pt-logwrap');
+      const head2 = h('div', 'pt-loghead');
+      const ht = h('div'); ht.append(h('h3', 'pt-box-t', 'Chronik'), h('p', 'pt-box-s', 'Nach Spieleabenden, neueste zuerst.'));
+      head2.append(ht);
+      const sel = h('select', 'dash-select pt-filter'); sel.id = 'pt-filter-spiel'; sel.setAttribute('aria-label', 'Nach Spiel filtern');
+      sel.append(new Option('Alle Spiele', ''));
+      Array.from(st.perGame.keys()).sort((a, b) => a.localeCompare(b, 'de')).forEach((n) => sel.append(new Option(n, n)));
+      sel.value = st.perGame.has(S.filter.spiel) ? S.filter.spiel : '';
+      sel.addEventListener('change', () => { S.filter.spiel = sel.value; window.dash.draw('partien'); });
+      head2.append(sel);
+      log.append(head2);
+      if (st.names.length > 1) {
+        const chips = h('div', 'pt-pchips'); chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Nach Person filtern');
+        for (const n of ['', ...st.names]) {
+          const b = h('button', 'pt-pchip'); b.type = 'button';
+          if (n) b.append(avatar(n, 'is-xs'));
+          b.append(document.createTextNode(n || 'Alle'));
+          b.setAttribute('aria-pressed', String(S.filter.spieler === n));
+          b.addEventListener('click', () => { S.filter.spieler = n; window.dash.draw('partien'); });
+          chips.append(b);
         }
-        const shown = st.ps.filter((p) => (!S.filter.spiel || p.spiel === S.filter.spiel) && (!S.filter.spieler || (p.spieler || []).some((s) => s.name === S.filter.spieler)));
-        const listEl = h('div', 'bg-alist pt-log');
-        let month = '';
-        const LMAX = S.logMax || 25;
-        for (const p of shown.slice(0, LMAX)) {
-          const m = String(p.datum).slice(0, 7);
-          if (m !== month) { month = m; listEl.append(h('div', 'bg-group-h', monthName(m))); }
-          listEl.append(entry(p));
-        }
-        if (!shown.length) listEl.append(h('div', 'bg-group-h', 'Keine Partie passt zum Filter'));
-        log.append(listEl);
-        if (shown.length > LMAX) {
-          const more = h('button', 'pt-btn is-ghost', 'Ältere Partien zeigen (' + (shown.length - LMAX) + ')'); more.type = 'button';
-          more.addEventListener('click', () => { S.logMax = LMAX + 50; window.dash.draw('partien'); });
-          log.append(more);
-        }
-        el.append(log);
+        log.append(chips);
       }
+      const shown = st.ps.filter((p) => (!S.filter.spiel || p.spiel === S.filter.spiel) && (!S.filter.spieler || (p.spieler || []).some((s) => s.name === S.filter.spieler)));
+      const LMAX = S.logMax || 25;
+      const nights = [];
+      for (const p of shown.slice(0, LMAX)) {
+        const last = nights[nights.length - 1];
+        if (last && last.datum === p.datum) last.ps.push(p); else nights.push({datum: p.datum, ps: [p]});
+      }
+      const listEl = h('div', 'pt-nights');
+      for (const n of nights) listEl.append(night(n));
+      if (!shown.length) listEl.append(emptyBox('Keine Partie passt zum Filter', 'Filter oben zurücksetzen.'));
+      log.append(listEl);
+      if (shown.length > LMAX) {
+        const more = h('button', 'pt-btn is-ghost pt-more', 'Ältere Partien zeigen (' + (shown.length - LMAX) + ')'); more.type = 'button';
+        more.addEventListener('click', () => { S.logMax = LMAX + 50; window.dash.draw('partien'); });
+        log.append(more);
+      }
+      el.append(log);
       /* Zähler im Reiter */
       const tn = document.querySelector('.pt-tabn');
       if (tn) tn.textContent = String(st.ps.length);
+    };
+
+    /* Ein Spieleabend: Datum, Mitspieler, Partien */
+    const night = (n) => {
+      const box = h('article', 'pt-night');
+      const hd = h('header', 'pt-night-h');
+      const d = new Date(n.datum + 'T12:00:00');
+      const cal = h('span', 'pt-cal');
+      cal.append(h('b', null, isNaN(d) ? '?' : String(d.getDate())), h('small', null, isNaN(d) ? '' : d.toLocaleDateString('de-DE', {month: 'short'}).replace('.', '')));
+      const tx = h('span', 'pt-night-t');
+      const mins = n.ps.reduce((s, p) => s + (Number(p.dauer) > 0 ? Number(p.dauer) : 0), 0);
+      tx.append(h('b', null, isNaN(d) ? n.datum : d.toLocaleDateString('de-DE', {weekday: 'long', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric'})),
+        h('small', null, n.ps.length + (n.ps.length === 1 ? ' Partie' : ' Partien') + (mins ? ' · ' + (U() ? U().fmtDur(mins) : mins + ' Min') : '')));
+      const who = h('span', 'pt-stack');
+      const names = [];
+      for (const p of n.ps) for (const s of p.spieler || []) if (!names.includes(s.name)) names.push(s.name);
+      names.slice(0, 5).forEach((nm) => { const a = avatar(nm, 'is-sm'); a.title = nm; who.append(a); });
+      if (names.length > 5) who.append(h('span', 'pt-av is-sm is-more', '+' + (names.length - 5)));
+      hd.append(cal, tx, who);
+      box.append(hd);
+      for (const p of n.ps) box.append(entry(p));
+      return box;
     };
 
     const entry = (p) => {
@@ -418,32 +520,32 @@
       const row = h(owner ? 'button' : 'div', 'pt-entry');
       if (owner) { row.type = 'button'; row.setAttribute('aria-label', 'Partie bearbeiten: ' + p.spiel + ', ' + fmtDate(p.datum)); row.addEventListener('click', () => openEditor(p)); }
       const r = rowOf(p.spiel);
-      const cv = U() && U().cover ? U().cover(r, 'sm') : h('span');
-      row.append(cv);
+      row.append(coverOf(p.spiel, 'sm'));
       const main = h('span', 'pt-entry-main');
-      const t = h('span', 'pt-entry-t', p.spiel);
-      main.append(t);
+      main.append(h('span', 'pt-entry-t', p.spiel));
       if (p.erweiterungen && p.erweiterungen.length) main.append(h('span', 'pt-entry-x', '+ ' + p.erweiterungen.map((e) => (U() && U().expName ? U().expName({spiel: e}, r) : e)).join(', ')));
       const meta = h('span', 'pt-entry-m');
-      meta.append(h('span', null, fmtDate(p.datum, true)));
-      if (Number(p.dauer) > 0) meta.append(h('span', null, (U() ? U().fmtDur(p.dauer) : p.dauer + ' Min')));
-      if (p.koop) { const k = h('span', 'pt-koop ' + (p.koop === 'gewonnen' ? 'is-win' : 'is-loss'), p.koop === 'gewonnen' ? 'Koop gewonnen' : 'Koop verloren'); meta.append(k); }
-      main.append(meta);
+      if (Number(p.dauer) > 0) { const m = h('span'); m.append(svg('M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2'), document.createTextNode(U() ? U().fmtDur(p.dauer) : p.dauer + ' Min')); meta.append(m); }
+      if (p.koop) { const k = h('span', 'pt-koop ' + (p.koop === 'gewonnen' ? 'is-win' : 'is-loss')); k.append(svg(p.koop === 'gewonnen' ? I.trophy : I.close), document.createTextNode(p.koop === 'gewonnen' ? 'Koop gewonnen' : 'Koop verloren')); meta.append(k); }
+      if (meta.childNodes.length) main.append(meta);
       if (p.spieler && p.spieler.length) {
-        const ps = h('span', 'pt-entry-p');
+        const res = h('span', 'pt-res' + (p.koop ? ' is-koop' : ''));
         const sorted = p.spieler.slice().sort((a, b) => (b.sieger ? 1 : 0) - (a.sieger ? 1 : 0) || (Number(b.punkte) || -1e9) - (Number(a.punkte) || -1e9));
+        const hasPts = sorted.some((s) => s.punkte !== '' && s.punkte != null);
         for (const s of sorted) {
-          const x = h('span', 'pt-pl' + (s.sieger ? ' is-win' : ''));
-          if (s.sieger) x.append(svg(I.trophy));
-          x.append(document.createTextNode(s.name));
-          if (s.punkte !== '' && s.punkte != null) x.append(h('b', null, String(s.punkte)));
-          ps.append(x);
+          const x = h('span', 'pt-res-r' + (s.sieger ? ' is-win' : ''));
+          const ic = h('span', 'pt-res-i');
+          if (s.sieger) ic.append(svg(I.crown));
+          x.append(ic, avatar(s.name, 'is-xs'), h('span', 'pt-res-n', s.name));
+          if (hasPts) x.append(h('b', 'pt-res-p', s.punkte !== '' && s.punkte != null ? String(s.punkte).replace('.', ',') : '–'));
+          res.append(x);
         }
-        main.append(ps);
+        main.append(res);
       }
       if (p.notiz) main.append(h('span', 'pt-entry-n', p.notiz));
       row.append(main);
       if (S.pending.has(p.id)) { const w = h('span', 'pt-entry-pend'); w.title = 'Noch nicht hochgeladen'; w.append(svg(I.cloud)); row.append(w); }
+      else if (owner) { const g = h('span', 'pt-entry-go'); g.append(svg('M9 6l6 6-6 6')); row.append(g); }
       return row;
     };
 
@@ -480,6 +582,64 @@
       }
       if (p.spiel && !Array.from(sel.options).some((o) => o.value === p.spiel)) sel.append(new Option(p.spiel, p.spiel));
       sel.value = p.spiel;
+      sel.classList.add('pt-sel-hidden'); sel.tabIndex = -1; sel.setAttribute('aria-hidden', 'true');
+
+      /* Spiel-Auswahl: gewähltes Spiel groß, sonst Suche + Cover-Raster (zuletzt gespielte zuerst) */
+      const pick = h('div', 'pt-pick');
+      const chosen = h('div', 'pt-pick-sel');
+      const browse = h('div', 'pt-pick-b');
+      const qWrap = h('label', 'pt-pick-q'); qWrap.append(svg(I.search));
+      const q = h('input', 'pt-input'); q.type = 'search'; q.id = 'pt-pick-q'; q.placeholder = 'Spiel suchen'; q.autocomplete = 'off'; q.enterKeyHint = 'search';
+      q.setAttribute('aria-label', 'Spiel suchen');
+      qWrap.append(q);
+      const gridBox = h('div', 'pt-pick-list');
+      browse.append(qWrap, gridBox);
+      pick.append(chosen, browse);
+      const recent = [];
+      for (const x of st.ps) if (!recent.includes(x.spiel) && groups.some((g) => g.row.spiel === x.spiel)) { recent.push(x.spiel); if (recent.length >= 8) break; }
+      const RANK = {'Besitze': 0, 'Unterwegs': 1, 'Will spielen': 2, 'Will kaufen': 3, 'Verkauft': 4};
+      const tile = (name) => {
+        const b = h('button', 'pt-pick-i'); b.type = 'button';
+        b.setAttribute('aria-pressed', String(sel.value === name));
+        const cv = h('span', 'pt-tile-c'); cv.append(coverOf(name, 'sm'));
+        b.append(cv, h('span', 'pt-tile-t', name));
+        b.addEventListener('click', () => { sel.value = name; sel.dispatchEvent(new Event('change')); });
+        return b;
+      };
+      const section = (title, names) => {
+        if (!names.length) return;
+        gridBox.append(h('p', 'pt-pick-h', title));
+        const g = h('div', 'pt-pick-g'); names.forEach((n) => g.append(tile(n))); gridBox.append(g);
+      };
+      const drawBrowse = () => {
+        gridBox.replaceChildren();
+        const term = q.value.trim().toLowerCase();
+        if (term) {
+          const hits = groups.filter((g) => g.row.spiel.toLowerCase().includes(term) || (g.exps || []).some((e) => e.spiel.toLowerCase().includes(term)))
+            .sort((a, b) => (RANK[a.row.status] ?? 9) - (RANK[b.row.status] ?? 9) || a.row.spiel.localeCompare(b.row.spiel, 'de')).slice(0, 48).map((g) => g.row.spiel);
+          if (hits.length) section(hits.length + (hits.length === 1 ? ' Treffer' : ' Treffer'), hits);
+          else gridBox.append(h('p', 'pt-hint pt-pick-none', 'Kein Spiel gefunden.'));
+          return;
+        }
+        section('Zuletzt gespielt', recent);
+        const shelf = groups.filter((g) => (g.row.status === 'Besitze' || g.row.status === 'Unterwegs') && !recent.includes(g.row.spiel))
+          .sort((a, b) => a.row.spiel.localeCompare(b.row.spiel, 'de')).map((g) => g.row.spiel);
+        section(recent.length ? 'Weitere im Regal' : 'Im Regal', shelf);
+        gridBox.append(h('p', 'pt-hint pt-pick-none', 'Andere Spiele (Antesten, Wunschliste) über die Suche finden.'));
+      };
+      let browsing = !p.spiel;
+      const drawChosen = () => {
+        chosen.replaceChildren();
+        if (!sel.value || browsing) { chosen.hidden = true; browse.hidden = false; return; }
+        chosen.hidden = false; browse.hidden = true;
+        const r = rowOf(sel.value);
+        const t = h('span', 'pt-pick-st');
+        t.append(h('b', null, sel.value), h('small', null, [r.status === 'Besitze' ? 'im Regal' : r.status, U() ? U().players(r) + ' Pers.' : '', Number(r.dauer) > 0 && U() ? U().fmtDur(r.dauer) : ''].filter(Boolean).join(' · ')));
+        const ch = h('button', 'pt-btn is-ghost is-sm', 'Ändern'); ch.type = 'button'; ch.id = 'pt-pick-change';
+        ch.addEventListener('click', () => { browsing = true; drawChosen(); drawBrowse(); q.focus(); });
+        chosen.append(coverOf(sel.value, 'sm'), t, ch);
+      };
+      q.addEventListener('input', drawBrowse);
       const expBox = h('div', 'pt-exps');
       const drawExps = () => {
         expBox.replaceChildren();
@@ -506,6 +666,8 @@
         const r = rowOf(sel.value);
         dauer.placeholder = Number(r.dauer) > 0 ? 'z. B. ' + r.dauer : 'Minuten';
         if (isNew) { const last = st.ps.find((y) => y.spiel === sel.value); setMode(last && last.koop ? 'koop' : 'vs'); }
+        browsing = false; q.value = '';
+        drawChosen();
         drawExps();
       });
 
@@ -600,19 +762,20 @@
       const save = h('button', 'pt-btn', 'Speichern'); save.type = 'submit'; save.id = 'pt-save';
       foot.append(cancel, save);
 
-      form.append(top, field('Spiel', sel), expBox, row2,
+      const spielField = h('div', 'pt-field'); spielField.append(h('span', 'pt-label', 'Spiel'), pick, sel);
+      form.append(top, spielField, expBox, row2,
         (() => { const w = h('div', 'pt-field'); w.append(h('span', 'pt-label', 'Art'), seg, koopBox); return w; })(),
         (() => { const w = h('div', 'pt-field'); w.append(h('span', 'pt-label', 'Mitspieler'), known, addRow, plist); return w; })(),
         field('Notiz', notiz), msg, foot);
       dlg.append(form);
       document.body.append(dlg);
-      setMode(mode); drawExps();
+      setMode(mode); drawExps(); drawChosen(); if (browsing) drawBrowse();
 
       form.addEventListener('submit', async (ev) => {
         ev.preventDefault();
         if (nameIn.value.trim()) { addName(nameIn.value); nameIn.value = ''; }
         const fail = (t, elx) => { msg.hidden = false; msg.textContent = t; if (elx) elx.focus(); };
-        if (!sel.value) return fail('Bitte wähle ein Spiel.', sel);
+        if (!sel.value) { browsing = true; drawChosen(); drawBrowse(); return fail('Bitte wähle ein Spiel.', q); }
         if (!/^\d{4}-\d{2}-\d{2}$/.test(datum.value)) return fail('Bitte gib ein Datum an.', datum);
         if (mode === 'koop' && !p.koop) return fail('Gewonnen oder verloren?', bWin);
         const rec = {
@@ -629,7 +792,7 @@
       const me = dlg;
       me.addEventListener('close', () => setTimeout(() => { me.remove(); if (dlg === me) dlg = null; }, 0));
       me.showModal();
-      if (!sel.value) sel.focus();
+      if (!sel.value && !matchMedia('(pointer: coarse)').matches) q.focus();
     };
 
     /* ---------- Export und Bericht ---------- */

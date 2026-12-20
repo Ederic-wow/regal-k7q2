@@ -122,6 +122,11 @@
     ui.lede.hidden = on;
     if (text) ui.openingT.textContent = text;
   };
+  /* Ruhiges App-Skelett statt Sprung: beim Start mit gemerktem Schlüssel und kurz vor dem Einsetzen der Seite */
+  const showBoot = (on) => {
+    $('sr-boot').hidden = !on;
+    $('lock').hidden = on;
+  };
   const loadError = (e) => e && e.kind === 'missing'
     ? 'Hier liegen noch keine Daten (data.enc fehlt). Erst verschlüsseln und hochladen.'
     : e instanceof BadFile
@@ -170,12 +175,14 @@
     const stored = await DB.get();
     if (!stored) { ui.pw.focus(); getFile().catch((e) => say(loadError(e), e.kind === 'missing' ? 'error' : 'info')); return; }
     showOpening(true, 'Regal wird geöffnet …');
+    showBoot(true);
     try {
       const file = await getFile();
       if (file.saltHex !== stored.salt || file.iter !== stored.iter) throw new WrongKey('neues Salz');
       const keys = {enc: stored.enc, mac: stored.mac};
       unlock(await decrypt(keys, file), keys, file);
     } catch (e) {
+      showBoot(false);
       showOpening(false);
       if (e instanceof WrongKey) { await DB.del(); say('Die Sammlung wurde mit einem neuen Passwort verschlüsselt. Bitte gib es einmal neu ein.', 'info'); }
       else say(loadError(e));
@@ -205,8 +212,12 @@
     const rows = payload.rows.map((r) => (coverOf.has(r.spiel) && !r.cover ? Object.assign({}, r, {cover: coverOf.get(r.spiel)}) : r));
     const stand = payload.erstellt ? new Date(payload.erstellt) : null;
     $('app-stand').textContent = 'Verschlüsselt' + (stand && !isNaN(stand) ? ' · Stand ' + stand.toLocaleDateString('de-DE', {day: 'numeric', month: 'long', year: 'numeric'}) : '');
-    $('lock').hidden = true;
-    $('app').hidden = false;
+    /* Erst das Skelett zeigen (ein Bild lang), dann die Seite einsetzen und weich einblenden */
+    showBoot(true);
+    setTimeout(() => mount(payload, keys, file, rows), 30); /* kein requestAnimationFrame: läuft in Hintergrund-Tabs nicht */
+  };
+
+  const mount = (payload, keys, file, rows) => {
     /* Partien-Modul (partien.js): bekommt Schlüssel und Salz, um plays.enc zu lesen und zu schreiben */
     partien = typeof window.SpieleregalPartien === 'function'
       ? window.SpieleregalPartien({
@@ -216,7 +227,88 @@
         WrongKey, BadFile
       })
       : null;
-    mountPage(payload.page, {sammlung: rows}, partien);
+    const hooks = Object.assign({}, partien || {}, {
+      inject: (frag) => { if (partien && partien.inject) partien.inject(frag); shellInject(frag); }
+    });
+    $('app').hidden = false;
+    $('app').classList.add('sr-enter');
+    mountPage(payload.page, {sammlung: rows}, hooks);
+    $('sr-boot').hidden = true;
+    shell();
+    setTimeout(() => $('app').classList.remove('sr-enter'), 600);
+  };
+
+  /* ---------------- App-Rahmen: Kopfleiste, Reiter unten am Handy, aktueller Reiter ---------------- */
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const SHORT = {regal: 'Regal', spielabend: 'Abend', partien: 'Partien', wunsch: 'Wunsch', antesten: 'Testen', statistik: 'Statistik'};
+  const NAMES = {regal: 'Regal', spielabend: 'Spielabend', partien: 'Partien', wunsch: 'Wunschliste', antesten: 'Antesten', statistik: 'Statistik'};
+
+  /* Vor dem Start der Seitenskripte: Legende der Regalansicht als kleine gezeichnete Schlüssel */
+  const shellInject = (frag) => {
+    const leg = frag.querySelector('.bg-shelf-legend');
+    if (leg) {
+      const touch = matchMedia('(pointer: coarse)').matches;
+      const spine = (w, hgt, cls) => { const i = mk('i', 'sr-sp' + (cls ? ' ' + cls : '')); i.style.width = w + 'px'; i.style.height = hgt + 'px'; return i; };
+      const item = (spines, label, sub) => {
+        const d = mk('span', 'sr-key');
+        const s = mk('span', 'sr-key-s'); s.setAttribute('aria-hidden', 'true'); spines.forEach((x) => s.append(x));
+        const t = mk('span', 'sr-key-t'); t.append(mk('b', null, label), mk('small', null, sub));
+        d.append(s, t); return d;
+      };
+      const arrow = () => mk('span', 'sr-key-ar', '→');
+      leg.classList.add('sr-legend');
+      leg.replaceChildren(
+        item([spine(6, 22), arrow(), spine(15, 22)], 'Breite', 'leicht → schwer'),
+        item([spine(10, 12), arrow(), spine(10, 24)], 'Höhe', 'kurz → lang'),
+        item([spine(10, 22), spine(4, 18, 'is-exp')], 'Schmal', 'Erweiterung'),
+        item([spine(10, 22, 'is-transit')], 'Gestrichelt', 'unterwegs'),
+        mk('span', 'sr-key-hint', (touch ? 'Tippen' : 'Klick') + ' auf einen Rücken springt zur Karte'));
+    }
+  };
+
+  const shell = () => {
+    const app = $('app'), root = $('dash-root');
+    const nav = root.querySelector('#reiter');
+    const sub = $('sr-top-sub');
+    const setBtn = $('sr-settings');
+    const appSet = $('app-settings');
+    if (appSet) setBtn.addEventListener('click', () => appSet.click()); else setBtn.hidden = true;
+    if (!nav) return;
+    nav.querySelectorAll('.bg-tab').forEach((t) => {
+      if (!t.querySelector('.sr-tab-s')) t.append(mk('span', 'sr-tab-s', SHORT[t.dataset.tab] || (t.textContent || '').trim()));
+    });
+    /* Reiterleiste: am Handy unten (daumenfreundlich), am Rechner bleibt sie an ihrem Platz */
+    const mark = document.createComment('reiter');
+    nav.before(mark);
+    const dock = mk('div', 'sr-dock'); dock.id = 'sr-dock';
+    app.append(dock);
+    const mq = matchMedia('(max-width: 720px)');
+    const place = () => {
+      if (mq.matches) { if (nav.parentNode !== dock) dock.append(nav); dock.hidden = false; document.body.classList.add('sr-phone'); }
+      else { if (nav.parentNode === dock) mark.after(nav); dock.hidden = true; document.body.classList.remove('sr-phone'); }
+    };
+    place();
+    if (mq.addEventListener) mq.addEventListener('change', place); else mq.addListener(place);
+    /* Aktuellen Reiter merken: Kopfleiste, Hero nur im Regal, beim Wechsel nach oben */
+    let cur = null;
+    const sync = () => {
+      const sel = nav.querySelector('.bg-tab[aria-selected="true"]');
+      const id = sel ? sel.dataset.tab : 'regal';
+      if (id === cur) return;
+      const first = cur === null;
+      cur = id;
+      document.body.dataset.tab = id;
+      sub.textContent = NAMES[id] || '';
+      if (!first && mq.matches) window.scrollTo(0, 0);
+    };
+    new MutationObserver(sync).observe(nav, {attributes: true, attributeFilter: ['aria-selected'], subtree: true});
+    sync();
+    /* Kopfleiste bekommt erst beim Scrollen eine Kante */
+    const top = $('sr-top');
+    const onScroll = () => top.classList.toggle('is-scrolled', window.scrollY > 4);
+    window.addEventListener('scroll', onScroll, {passive: true});
+    onScroll();
   };
 
   const mountPage = (html, datasets, hooks) => {
