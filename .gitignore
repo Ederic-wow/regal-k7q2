@@ -1,0 +1,15 @@
+# Nur die fertige App (dist) und der Veröffentlichungs-Ablauf kommen ins Repository.
+# src (Daten, Skripte, Testbilder) und ANLEITUNG.md bleiben nur auf diesem Rechner.
+/*
+!/.gitignore
+!/dist/
+!/.github/
+
+# Sicherheitsnetz: nie Klartext-Daten oder Bilder veröffentlichen
+*.json
+*.jpg
+*.jpeg
+*.webp
+*.tmp
+!/dist/manifest.webmanifest
+!/.gitattributes

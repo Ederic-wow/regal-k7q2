@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1f1e1c" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Spieleregal">
+<title>Spieleregal</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="app.css">
+<script src="d3.min.js" defer></script>
+<script src="partien.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<main class="lock" id="lock">
+  <div class="lock-card">
+    <svg class="lock-art" viewBox="0 0 160 100" aria-hidden="true">
+      <rect x="14" y="84" width="132" height="5" rx="2" fill="currentColor" opacity=".22"/>
+      <rect x="26" y="24" width="22" height="60" rx="3" fill="#2f6fd6"/>
+      <rect x="26" y="30" width="22" height="2.5" fill="#fff" opacity=".35"/>
+      <rect x="50" y="38" width="16" height="46" rx="3" fill="#e8743b"/>
+      <rect x="50" y="44" width="16" height="2.5" fill="#fff" opacity=".35"/>
+      <rect x="68" y="16" width="26" height="68" rx="3" fill="#11a58a"/>
+      <rect x="68" y="22" width="26" height="2.5" fill="#fff" opacity=".35"/>
+      <rect x="96" y="44" width="12" height="40" rx="3" fill="currentColor" opacity=".35"/>
+      <path transform="translate(108 44) scale(1.65)" fill="currentColor" d="M12 2.5a3 3 0 0 1 3 3c0 .9-.4 1.6-.9 2.2 2.6.5 6.4 1.8 6.4 3.6 0 1.2-1.6 1.6-3.5 1.4l2.3 6.2c.2.6-.2 1.1-.8 1.1H14l-2-3.6-2 3.6H5.5c-.6 0-1-.5-.8-1.1L7 13.7c-1.9.2-3.5-.2-3.5-1.4 0-1.8 3.8-3.1 6.4-3.6-.5-.6-.9-1.3-.9-2.2a3 3 0 0 1 3-3z"/>
+    </svg>
+    <div>
+      <p class="lock-eyebrow">Spieleregal</p>
+      <h1 class="lock-title">Brettspiel-<em>Sammlung</em></h1>
+    </div>
+    <div class="lock-opening" id="lock-opening" hidden><span class="spin" aria-hidden="true"></span><span id="lock-opening-t">Regal wird geöffnet …</span></div>
+    <p class="lock-lede" id="lock-lede">Privat und verschlüsselt. Mit dem Passwort öffnet sich das Regal.</p>
+    <form class="lock-form" id="lock-form" autocomplete="on" novalidate>
+      <input type="text" name="username" autocomplete="username" value="Spieleregal" tabindex="-1" aria-hidden="true" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none">
+      <div class="lock-field">
+        <label class="lock-label" for="pw">Passwort</label>
+        <input class="lock-input" id="pw" name="password" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" required aria-describedby="lock-msg">
+        <button class="lock-eye" type="button" id="pw-eye" aria-label="Passwort anzeigen" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+      <label class="lock-check"><input type="checkbox" id="remember" checked><span>Auf diesem Gerät merken<small>Beim nächsten Start öffnet sich das Regal direkt.</small></span></label>
+      <p class="lock-msg" id="lock-msg" role="alert" hidden></p>
+      <button class="lock-btn" type="submit" id="lock-btn">Regal öffnen</button>
+    </form>
+    <p class="lock-foot"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>Wird nur auf diesem Gerät entschlüsselt.</p>
+  </div>
+</main>
+
+<div id="app" hidden>
+  <div id="dash-root"></div>
+  <footer class="app-foot">
+    <span class="app-lock"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg><span id="app-stand">Verschlüsselt</span></span>
+    <span class="app-foot-btns">
+      <button type="button" class="app-linkbtn is-accent" id="app-update" hidden>Neue Version laden</button>
+      <button type="button" class="app-linkbtn" id="app-logout" title="Gemerkten Schlüssel auf diesem Gerät löschen">Abmelden &amp; vergessen</button>
+    </span>
+  </footer>
+</div>
+</body>
+</html>
