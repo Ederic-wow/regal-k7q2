@@ -10,7 +10,7 @@
   const dLong = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('de-DE', {day: 'numeric', month: 'long', year: 'numeric'});
   const dShort = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: '2-digit'});
 
-  window.SpieleregalBericht = ({rows, plays, onClose, autoPrint}) => {
+  window.SpieleregalBericht = ({rows, plays, preise, onClose, autoPrint}) => {
     const U = window.BGU || {};
     const rowOf = (n) => rows.find((r) => r.spiel === n) || {spiel: n, status: '', art: 'Spiel'};
     const today = new Date();
@@ -182,6 +182,33 @@
       nc.append(l);
     }
     p3.append(nc);
+    /* Regalwert (kompakt), nur wenn Preise in data.enc stehen */
+    if (preise && typeof window.SpieleregalWertCalc === 'function') {
+      const c = window.SpieleregalWertCalc(rows, preise, {inclNL: false});
+      const F = window.SpieleregalWertFmt;
+      if (c.have) {
+        const vc = card('Regalwert', 'Neupreise laut Shop-Recherche (Stand ' + (c.stand ? F.dShort(c.stand) : '–') + ', ohne aktuell nicht lieferbare), Kaufpreise laut eigenen Angaben.', 'rp-wert');
+        const k = h('div', 'rp-kpis is-small');
+        const sv = c.regal.cmp.neu - c.regal.cmp.paid;
+        k.append(kpi(F.eur(c.regal.neu), 'Neupreis heute (' + c.regal.nPriced + ' von ' + c.regal.n + ' mit Preis)', 'var(--bg-c-own)'),
+          kpi(F.eur(c.regal.paid.EUR, c.regal.paid.ca) + (c.regal.paid.USD ? ' + ' + F.money(c.regal.paid.USD, 'USD') : ''), 'bezahlt (USD nicht umgerechnet)', 'var(--bg-c-buy)'),
+          kpi(c.regal.cmp.n ? (sv >= 0 ? F.eur(sv) : '−' + F.eur(-sv)) : '–', sv >= 0 ? 'gespart (Käufe mit beiden Preisen)' : 'mehr bezahlt', 'var(--bg-c-try)'));
+        vc.append(k);
+        const g = h('div', 'rp-grid2 is-flat');
+        const lst = (title, items) => {
+          const box = h('div', 'rp-wish');
+          const hh = h('p', 'rp-wish-h'); hh.append(h('span', null, title)); box.append(hh);
+          if (!items.length) box.append(h('p', 'rp-sub', 'Noch nichts.'));
+          items.forEach((x) => { const it = h('div', 'rp-wish-i'); it.append(cover(rowOf(x.spiel), 'is-xs'), h('span', null, x.label), h('small', null, x.wert)); box.append(it); });
+          return box;
+        };
+        g.append(lst('Die wertvollsten', c.top.slice(0, 4).map((t) => ({spiel: t.row.spiel, label: t.row.spiel, wert: F.eur(t.preis)}))),
+          lst('Beste Schnäppchen', c.deals.slice(0, 4).map((u) => ({spiel: u.members[0] || '', label: u.name, wert: '−' + F.eur(u.diff)}))));
+        vc.append(g);
+        if (c.weg.n) vc.append(h('p', 'rp-sub', 'Noch unterwegs / Pledges: ' + c.weg.n + ' Titel, bezahlt ' + F.eur(c.weg.paid.EUR, c.weg.paid.ca) + (c.weg.paid.USD ? ' + ' + F.money(c.weg.paid.USD, 'USD') : '') + ' (nicht im Regalwert).'));
+        p3.append(vc);
+      }
+    }
     const wl = card('Wunschliste in Kürze', 'Urteil „kaufen“ und „erst antesten“, Preise grob geschätzt.');
     const wg = h('div', 'rp-grid2 is-flat');
     const wlist = (title, list, cls) => {

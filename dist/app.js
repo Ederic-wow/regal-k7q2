@@ -224,12 +224,21 @@
         rows, DB,
         seal: (plain) => sealBytes(keys, file.salt, file.iter, plain),
         open: async (bytes) => { const f = parse(bytes); if (f.saltHex !== file.saltHex || f.iter !== file.iter) throw new WrongKey('Salz'); return openBytes(keys, f); },
-        WrongKey, BadFile
+        WrongKey, BadFile, preise: payload.preise || null
       })
       : null;
-    const hooks = Object.assign({}, partien || {}, {
-      inject: (frag) => { if (partien && partien.inject) partien.inject(frag); shellInject(frag); }
-    });
+    /* Regalwert (regalwert.js): Neupreise und Kaufpreise aus data.enc; ältere data.enc ohne Preise funktionieren weiter */
+    const wert = typeof window.SpieleregalWert === 'function' && payload.preise
+      ? window.SpieleregalWert({rows, preise: payload.preise, isOwner: () => Boolean(partien && partien.isOwner && partien.isOwner())})
+      : null;
+    const mods = [partien, wert].filter(Boolean);
+    const wraps = {};
+    for (const m of mods) for (const [name, w] of Object.entries(m.wrap || {})) { const prev = wraps[name]; wraps[name] = prev ? (fn) => w(prev(fn)) : w; }
+    const hooks = {
+      inject: (frag) => { for (const m of mods) { try { if (m.inject) m.inject(frag); } catch (e) { console.error('Einbau', e); } } shellInject(frag); },
+      wrap: wraps,
+      ready: () => { for (const m of mods) { try { if (m.ready) m.ready(); } catch (e) { console.error('Start', e); } } }
+    };
     $('app').hidden = false;
     $('app').classList.add('sr-enter');
     mountPage(payload.page, {sammlung: rows}, hooks);
@@ -378,7 +387,7 @@
     /* Ein- und Ausblenden von Bereichen zeichnet neu (versteckte Elemente werden übersprungen) */
     let queued = false;
     const soon = () => { if (queued) return; queued = true; queueMicrotask(() => { queued = false; runAll(); }); };
-    new MutationObserver((ms) => { if (ms.some((m) => m.target.id || m.target.tagName === 'DETAILS')) soon(); })
+    new MutationObserver((ms) => { if (ms.some((m) => (m.target.id || m.target.tagName === 'DETAILS') && !m.target.closest('.rv'))) soon(); })
       .observe(root, {attributes: true, attributeFilter: ['hidden', 'open'], subtree: true});
     /* Breitenänderung (Drehen, Fenstergröße): Diagramme neu zeichnen */
     let lastW = root.clientWidth, t = 0;
@@ -407,14 +416,38 @@
 
   /* ---------------- Service Worker (offline) ---------------- */
   if ('serviceWorker' in navigator && window.isSecureContext) {
-    const hadController = Boolean(navigator.serviceWorker.controller);
-    navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).catch((e) => console.warn('Service Worker', e));
+    let hadController = Boolean(navigator.serviceWorker.controller);
+    navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then((reg) => {
+      /* Beim Zurückkehren in die App nach einer neuen Version schauen (Handy-Apps laufen oft tagelang) */
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    }).catch((e) => console.warn('Service Worker', e));
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hadController) return; /* erste Installation, kein Update */
+      if (!hadController) { hadController = true; return; } /* erste Installation, kein Update */
       if (!unlocked) { location.reload(); return; }
       const b = $('app-update');
       b.hidden = false;
       b.onclick = () => location.reload();
+      showUpdateToast();
+    });
+  }
+
+  /* Hinweis auf eine neue Version: kleiner Streifen über der Reiterleiste. Wer die App verlässt und zurückkommt,
+     bekommt die neue Version automatisch, wenn nichts ungespeichert ist (keine offenen Partien, kein Dialog, kein Bericht). */
+  let toastShown = false;
+  const safeToReload = () => !(partien && partien.pendingCount && partien.pendingCount()) && !document.querySelector('dialog[open]') && !document.body.classList.contains('rp-open');
+  function showUpdateToast() {
+    if (toastShown) return;
+    toastShown = true;
+    const t = mk('div', 'sr-toast'); t.id = 'sr-toast'; t.setAttribute('role', 'status');
+    const go = mk('button', 'sr-toast-go', 'Jetzt laden'); go.type = 'button'; go.addEventListener('click', () => location.reload());
+    const x = mk('button', 'sr-toast-x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Hinweis schließen'); x.addEventListener('click', () => t.remove());
+    t.append(mk('span', 'sr-toast-t', 'Neue Version verfügbar'), go, x);
+    $('app').append(t);
+    let left = false;
+    document.addEventListener('visibilitychange', async () => {
+      if (document.visibilityState === 'hidden') { left = true; return; }
+      /* nur mit gemerktem Schlüssel, sonst müsste man das Passwort neu eingeben */
+      if (left && safeToReload() && await DB.get()) location.reload();
     });
   }
 

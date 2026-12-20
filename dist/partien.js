@@ -842,7 +842,7 @@
       if (typeof window.SpieleregalBericht !== 'function') return;
       if (report) report.close();
       fab.hidden = true;
-      report = window.SpieleregalBericht({rows: ctx.rows, plays: plays(), autoPrint, onClose: () => { report = null; refresh(); }});
+      report = window.SpieleregalBericht({rows: ctx.rows, plays: plays(), preise: ctx.preise || null, autoPrint, onClose: () => { report = null; refresh(); }});
     };
 
     /* ---------- Einstellungen ---------- */
@@ -948,6 +948,7 @@
       window.dash.draw('partien');
       const tn = document.querySelector('.pt-tabn');
       if (tn) tn.textContent = String(plays().length);
+      window.dispatchEvent(new Event('sr-refresh'));
     };
     const render = () => { if (window.dash) window.dash.draw('partien'); };
 
@@ -974,6 +975,6 @@
       window.addEventListener('online', () => { if (S.pending.size) sync(); });
     };
 
-    return {inject, wrap, ready, pendingCount};
+    return {inject, wrap, ready, pendingCount, isOwner};
   };
 })();
