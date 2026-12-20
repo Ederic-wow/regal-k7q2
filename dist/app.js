@@ -92,7 +92,7 @@
 
   const fetchData = async () => {
     let res;
-    try { res = await fetch(DATA_URL, {cache: 'no-cache'}); } catch (e) { throw Object.assign(new Error('offline'), {kind: 'offline'}); }
+    try { res = await fetch(DATA_URL, {cache: 'no-cache'}); } catch (e) { throw Object.assign(new Error('offline: ' + (e && e.message)), {kind: 'offline'}); }
     if (res.status === 404) throw Object.assign(new Error('fehlt'), {kind: 'missing'});
     if (!res.ok) throw Object.assign(new Error('http ' + res.status), {kind: 'offline'});
     return parse(await res.arrayBuffer());
@@ -126,7 +126,9 @@
     ? 'Hier liegen noch keine Daten (data.enc fehlt). Erst verschlüsseln und hochladen.'
     : e instanceof BadFile
       ? 'Die Datendatei ist beschädigt oder hat ein unbekanntes Format.'
-      : 'Keine Verbindung, und auf diesem Gerät ist noch nichts offline gespeichert. Bitte einmal mit Internet öffnen.';
+      : e && e.kind === 'offline'
+        ? 'Keine Verbindung, und auf diesem Gerät ist noch nichts offline gespeichert. Bitte einmal mit Internet öffnen. (' + e.message + ')'
+        : 'Beim Öffnen ist ein Fehler passiert: ' + ((e && (e.name + ': ' + e.message)) || String(e)).slice(0, 200);
 
   ui.eye.addEventListener('click', () => {
     const show = ui.pw.type === 'password';
