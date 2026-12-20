@@ -271,7 +271,15 @@
         add.addEventListener('click', () => openEditor());
         head.append(add);
       }
-      el.append(head, syncLine());
+      const tools = h('div', 'pt-tools');
+      const bPdf = h('button', 'pt-btn is-ghost'); bPdf.type = 'button'; bPdf.id = 'pt-report';
+      bPdf.append(svg('M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6'), document.createTextNode('Statistik als PDF'));
+      bPdf.addEventListener('click', () => openReport(true));
+      const bExp = h('button', 'pt-btn is-ghost'); bExp.type = 'button'; bExp.id = 'pt-export';
+      bExp.append(svg('M12 4v11M7 10l5 5 5-5M5 20h14'), document.createTextNode('Partien exportieren'));
+      bExp.addEventListener('click', openExport);
+      tools.append(bPdf, bExp);
+      el.append(head, syncLine(), tools);
 
       if (!st.ps.length) {
         const m = h('div', 'bg-msg');
@@ -624,6 +632,56 @@
       if (!sel.value) sel.focus();
     };
 
+    /* ---------- Export und Bericht ---------- */
+    const download = (name, mime, text) => {
+      const url = URL.createObjectURL(new Blob([text], {type: mime}));
+      const a = h('a'); a.href = url; a.download = name; a.rel = 'noopener'; a.hidden = true;
+      document.body.append(a); a.click();
+      setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 4000);
+    };
+    const csvOf = (list) => {
+      const q = (v) => { const s = v == null ? '' : String(v); return /[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+      const n = (v) => (v === '' || v == null ? '' : String(v).replace('.', ','));
+      const out = [['Datum', 'Spiel', 'Erweiterungen', 'Art', 'Koop-Ergebnis', 'Spieler', 'Punkte', 'Sieger', 'Dauer (Min)', 'Notiz', 'Partie-ID']];
+      for (const p of list) {
+        const base = [p.datum, p.spiel, (p.erweiterungen || []).join(', '), p.koop ? 'Koop' : 'Gegeneinander', p.koop || ''];
+        const tail = [n(p.dauer), p.notiz || '', p.id];
+        const sp = p.spieler && p.spieler.length ? p.spieler : [null];
+        for (const s of sp) out.push([...base, s ? s.name : '', s ? n(s.punkte) : '', s && s.sieger ? 'ja' : '', ...tail]);
+      }
+      return '\ufeff' + out.map((r) => r.map(q).join(';')).join('\r\n') + '\r\n';
+    };
+    const exportList = () => plays().slice().sort((a, b) => String(a.datum).localeCompare(String(b.datum)));
+    const stamp = () => today();
+    const openExport = () => {
+      const d = h('dialog', 'pt-dlg'); d.setAttribute('aria-labelledby', 'pt-exp-t');
+      const f = h('div', 'pt-form');
+      const top = h('div', 'pt-dlg-head');
+      const t = h('h2', 'pt-dlg-t', 'Partien exportieren'); t.id = 'pt-exp-t';
+      const x = h('button', 'pt-iconbtn'); x.type = 'button'; x.setAttribute('aria-label', 'Schließen'); x.append(svg(I.close)); x.addEventListener('click', () => d.close());
+      top.append(t, x);
+      const n = plays().length;
+      const hint = h('p', 'pt-hint', n + (n === 1 ? ' Partie' : ' Partien') + '. Die Datei ist NICHT verschlüsselt – nur für dich, nicht weitergeben. CSV öffnet direkt in Excel (eine Zeile pro Partie und Person).');
+      const row = h('div', 'pt-exp');
+      const bj = h('button', 'pt-btn is-ghost', 'JSON (vollständig)'); bj.type = 'button'; bj.id = 'pt-exp-json';
+      bj.addEventListener('click', () => download('partien-' + stamp() + '.json', 'application/json', JSON.stringify({format: 'spieleregal-partien/1', exportiert: new Date().toISOString(), plays: exportList()}, null, 2)));
+      const bc = h('button', 'pt-btn', 'CSV für Excel'); bc.type = 'button'; bc.id = 'pt-exp-csv';
+      bc.addEventListener('click', () => download('partien-' + stamp() + '.csv', 'text/csv;charset=utf-8', csvOf(exportList())));
+      row.append(bj, bc);
+      f.append(top, hint, row);
+      d.append(f);
+      d.addEventListener('close', () => setTimeout(() => d.remove(), 0));
+      document.body.append(d);
+      d.showModal();
+    };
+    let report = null;
+    const openReport = (autoPrint) => {
+      if (typeof window.SpieleregalBericht !== 'function') return;
+      if (report) report.close();
+      fab.hidden = true;
+      report = window.SpieleregalBericht({rows: ctx.rows, plays: plays(), autoPrint, onClose: () => { report = null; refresh(); }});
+    };
+
     /* ---------- Einstellungen ---------- */
     const openSettings = () => {
       const d = h('dialog', 'pt-dlg');
@@ -747,6 +805,7 @@
         await loadSite();
         S.loaded = true;
         refresh();
+        if (new URLSearchParams(location.search).has('bericht')) openReport(false);
         if (S.token) sync({pull: true});
       })();
       window.addEventListener('online', () => { if (S.pending.size) sync(); });
