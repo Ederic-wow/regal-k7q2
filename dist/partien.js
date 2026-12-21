@@ -163,7 +163,22 @@
     };
     const remove = async (id) => upsert({id, geloescht: true});
 
+    /* Sterne 1–10: antippen = Wert, denselben Stern nochmal = leeren */
+    const stars = (value, onChange, small) => {
+      const g = h('div', 'pt-stars' + (small ? ' is-sm' : '')); g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', 'Sterne 1 bis 10');
+      const bs = []; const num = h('span', 'pt-stars-v'); let cur = Number(value) || 0;
+      const paint = () => { bs.forEach((b, k) => { b.classList.toggle('is-on', k < cur); b.setAttribute('aria-checked', String(k + 1 === cur)); }); num.textContent = cur ? cur + '/10' : ''; };
+      for (let k = 1; k <= 10; k++) {
+        const b = h('button', 'pt-star', '★'); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-label', k + ' von 10');
+        b.addEventListener('click', () => { cur = cur === k ? 0 : k; paint(); onChange(cur || ''); });
+        bs.push(b); g.append(b);
+      }
+      g.append(num); paint();
+      return g;
+    };
+
     /* ---------- Auswertungen ---------- */
+    const rateOf = (s) => { if (!s || s.wertung === '' || s.wertung == null) return null; const v = Number(s.wertung); return isFinite(v) && v >= 0 && v <= 10 ? v : null; };
     const stats = () => {
       const ps = plays();
       const perGame = new Map();
@@ -183,7 +198,21 @@
           people.set(s.name, x);
         }
       }
-      return {ps, perGame, people: Array.from(people.values()).sort((a, b) => b.w - a.w || b.w / b.n - a.w / a.n || a.name.localeCompare(b.name, 'de')),
+      /* Bewertungen 0–10 (spieler[].wertung): je Person Rangliste ihrer Spiele, je Spiel Durchschnitt */
+      const rate = new Map(), gameRate = new Map();
+      for (const p of ps) for (const s of p.spieler || []) {
+        const v = rateOf(s); if (v === null) continue;
+        const m = rate.get(s.name) || new Map(); const g = m.get(p.spiel) || {spiel: p.spiel, sum: 0, n: 0, last: v, lastD: '', seq: []};
+        g.sum += v; g.n++; g.seq.push({d: String(p.datum), v}); if (String(p.datum) >= g.lastD) { g.last = v; g.lastD = String(p.datum); }
+        m.set(p.spiel, g); rate.set(s.name, m);
+        const gg = gameRate.get(p.spiel) || {sum: 0, n: 0, by: new Map()};
+        gg.sum += v; gg.n++; const b = gg.by.get(s.name) || {sum: 0, n: 0}; b.sum += v; b.n++; gg.by.set(s.name, b);
+        gameRate.set(p.spiel, gg);
+      }
+      const favs = Array.from(rate.entries()).map(([name, m]) => ({name, games: Array.from(m.values()).map((g) => ({spiel: g.spiel, avg: g.sum / g.n, n: g.n, seq: g.seq.slice().sort((a, b) => a.d.localeCompare(b.d)).map((x) => x.v)}))
+        .sort((a, b) => b.avg - a.avg || b.n - a.n || a.spiel.localeCompare(b.spiel, 'de'))}))
+        .sort((a, b) => b.games.length - a.games.length || a.name.localeCompare(b.name, 'de'));
+      return {ps, perGame, favs, gameRate, people: Array.from(people.values()).sort((a, b) => b.w - a.w || b.w / b.n - a.w / a.n || a.name.localeCompare(b.name, 'de')),
         names: Array.from(names.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'de')).map((x) => x[0]), koopWin, koopLoss};
     };
 
@@ -423,6 +452,38 @@
       }
       charts.append(sw);
       el.append(charts);
+
+      /* Lieblingsspiele je Person (aus den Bewertungen 0–10) */
+      const fv = card('Lieblingsspiele', 'Sterne (1–10) aus jeder Partie; groß der Durchschnitt, klein der Verlauf der einzelnen Partien.', 'pt-favbox');
+      if (!st.favs.length) fv.append(emptyBox('Noch keine Bewertungen', 'Beim Eintragen gibt jeder Sterne für die Partie (am besten mit „Reihum eingeben“), dann entsteht hier je Person eine Rangliste.'));
+      else {
+        if (!st.favs.some((x) => x.name === S.favPerson)) S.favPerson = (st.favs.find((x) => x.name === 'Ich') || st.favs[0]).name;
+        const chips = h('div', 'pt-chipset pt-favwho');
+        for (const x of st.favs) {
+          const b = h('button', 'pt-chip', x.name); b.type = 'button'; b.setAttribute('aria-pressed', String(x.name === S.favPerson));
+          b.addEventListener('click', () => { S.favPerson = x.name; S.favAll = false; window.dash.draw('partien'); });
+          chips.append(b);
+        }
+        fv.append(chips);
+        const me = st.favs.find((x) => x.name === S.favPerson);
+        const ol = h('ol', 'pt-favs');
+        const FMAX = S.favAll ? me.games.length : 10;
+        me.games.slice(0, FMAX).forEach((g, i) => {
+          const li = h('li', 'pt-fav' + (i === 0 ? ' is-top' : ''));
+          const bar = h('span', 'pt-person-bar'); const f = h('i'); f.style.width = (g.avg * 10) + '%'; f.style.background = pcol(me.name); bar.append(f);
+          const nm = h('span', 'pt-fav-n'); nm.append(h('b', null, g.spiel), bar);
+          const v = h('span', 'pt-person-v'); v.append(h('b', null, fmtNum(g.avg)), h('small', null, g.n === 1 ? '1 Bewertung' : (g.n > 6 ? '… ' : '') + g.seq.slice(-6).join(' · ')));
+          li.append(h('span', 'pt-fav-r', String(i + 1)), coverOf(g.spiel, 'sm'), nm, v);
+          ol.append(li);
+        });
+        fv.append(ol);
+        if (me.games.length > FMAX) {
+          const more = h('button', 'pt-btn is-ghost is-sm pt-more', 'Alle ' + me.games.length + ' zeigen'); more.type = 'button';
+          more.addEventListener('click', () => { S.favAll = true; window.dash.draw('partien'); });
+          fv.append(more);
+        }
+      }
+      el.append(fv);
       heatmap(act, st);
 
       /* Im Regal, aber noch nie gespielt: Cover-Raster */
@@ -537,7 +598,9 @@
           const x = h('span', 'pt-res-r' + (s.sieger ? ' is-win' : ''));
           const ic = h('span', 'pt-res-i');
           if (s.sieger) ic.append(svg(I.crown));
-          x.append(ic, avatar(s.name, 'is-xs'), h('span', 'pt-res-n', s.name));
+          const nm = h('span', 'pt-res-n', s.name);
+          if (rateOf(s) !== null) { const w = h('small', 'pt-res-w', String(s.wertung).replace('.', ',')); w.title = s.name + ' bewertet mit ' + String(s.wertung).replace('.', ',') + ' von 10'; nm.append(w); }
+          x.append(ic, avatar(s.name, 'is-xs'), nm);
           if (hasPts) x.append(h('b', 'pt-res-p', s.punkte !== '' && s.punkte != null ? String(s.punkte).replace('.', ',') : '–'));
           res.append(x);
         }
@@ -709,12 +772,17 @@
       const addName = (n) => {
         n = String(n || '').trim().replace(/\s+/g, ' ').slice(0, 40);
         if (!n || p.spieler.some((s) => s.name.toLowerCase() === n.toLowerCase())) return;
-        p.spieler.push({name: n, punkte: '', sieger: false});
+        p.spieler.push({name: n, punkte: '', sieger: false, wertung: ''});
         drawPlayers();
       };
       nameAdd.addEventListener('click', () => { addName(nameIn.value); nameIn.value = ''; nameIn.focus(); });
       nameIn.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); addName(nameIn.value); nameIn.value = ''; } });
+      const passBtn = h('button', 'pt-btn pt-passbtn'); passBtn.type = 'button'; passBtn.id = 'pt-pass';
+      passBtn.append(svg('M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2'), document.createTextNode('Reihum eingeben – Handy weitergeben'));
+      passBtn.addEventListener('click', () => startPass());
+      const passNote = h('p', 'pt-hint pt-passnote'); passNote.hidden = true;
       const drawPlayers = () => {
+        passBtn.hidden = !p.spieler.length;
         known.replaceChildren();
         for (const n of st.names) {
           const on = p.spieler.some((s) => s.name === n);
@@ -740,9 +808,75 @@
           const del = h('button', 'pt-iconbtn'); del.type = 'button'; del.setAttribute('aria-label', s.name + ' entfernen'); del.append(svg(I.close));
           del.addEventListener('click', () => { p.spieler.splice(i, 1); drawPlayers(); });
           r.append(del);
+          const rw = h('div', 'pt-rate');
+          rw.append(h('span', 'pt-rate-l', 'Wie fand ' + s.name + ' es?'), stars(rateOf(s) || 0, (v) => { s.wertung = v; }, true));
+          r.append(rw);
           plist.append(r);
         });
-        if (p.spieler.length && mode === 'vs') plist.append(h('p', 'pt-hint', 'Sieg bei allen Gewinnern antippen; keiner markiert = unentschieden. Punkte sind freiwillig.'));
+        if (p.spieler.length && mode === 'vs') plist.append(h('p', 'pt-hint', 'Sieg bei allen Gewinnern antippen; keiner markiert = unentschieden. Wer Punkte hat, braucht auch Sterne.'));
+      };
+
+      /* Reihum: Handy geht von Person zu Person; jeder gibt verdeckt Punkte + Pflicht-Sterne ein */
+      const startPass = () => {
+        if (!p.spieler.length) return;
+        const order = p.spieler.slice(); const got = new Map(); let i = 0;
+        const ov = h('div', 'pt-pass'); ov.setAttribute('role', 'group'); ov.setAttribute('aria-label', 'Reihum eingeben');
+        const spielN = () => (sel.value ? sel.value : 'das Spiel');
+        const bar = (who) => {
+          const top = h('div', 'pt-pass-top');
+          const l = h('span', 'pt-pass-who'); if (who) l.append(avatar(who, 'is-xs'), h('b', null, who));
+          const x = h('button', 'pt-iconbtn'); x.type = 'button'; x.setAttribute('aria-label', 'Reihum abbrechen'); x.append(svg(I.close));
+          x.addEventListener('click', () => { if (!got.size || confirm('Reihum abbrechen? Die Eingaben dieser Runde gehen verloren.')) ov.remove(); });
+          top.append(l, h('span', 'pt-pass-step', (i + 1) + ' von ' + order.length), x);
+          return top;
+        };
+        const handoff = () => {
+          const s = order[i];
+          const mid = h('div', 'pt-pass-mid');
+          mid.append(avatar(s.name), h('p', 'pt-pass-k', i ? 'Weitergeben an' : 'Gib das Handy an'), h('h3', 'pt-pass-name', s.name),
+            h('p', 'pt-hint', 'Deine Eingabe sieht keiner, bis alle fertig sind.'));
+          const go = h('button', 'pt-btn pt-pass-go', 'Ich bin ' + s.name); go.type = 'button'; go.addEventListener('click', entry);
+          ov.replaceChildren(bar(''), mid, go);
+          go.focus();
+        };
+        const entry = () => {
+          const s = order[i]; let val = 0;
+          const body = h('div', 'pt-pass-body');
+          let pts = null;
+          if (mode === 'vs') {
+            pts = h('input', 'pt-input pt-pass-pts'); pts.type = 'number'; pts.inputMode = 'decimal'; pts.step = 'any'; pts.placeholder = 'Punkte';
+            pts.setAttribute('aria-label', 'Punkte ' + s.name);
+            body.append(field('Deine Punktzahl', pts));
+          }
+          const need = h('p', 'pt-hint pt-pass-need', 'Pflicht: ohne Sterne geht es nicht weiter.');
+          const last = i === order.length - 1;
+          const ok = h('button', 'pt-btn pt-pass-go', last ? 'Fertig – Handy zurückgeben' : 'Fertig – weitergeben'); ok.type = 'button'; ok.disabled = true;
+          const sf = h('div', 'pt-field');
+          sf.append(h('span', 'pt-label', 'Wie hat dir ' + spielN() + ' heute gefallen?'), stars(0, (v) => { val = v || 0; ok.disabled = !val; need.hidden = Boolean(val); }), need);
+          body.append(sf);
+          ok.addEventListener('click', () => {
+            if (!val) return;
+            got.set(s.name, {punkte: pts && pts.value !== '' && !isNaN(Number(pts.value)) ? Number(pts.value) : '', wertung: val});
+            i++; if (i < order.length) handoff(); else finish();
+          });
+          ov.replaceChildren(bar(s.name), body, ok);
+          if (pts) pts.focus();
+        };
+        const finish = () => {
+          for (const s of p.spieler) { const g = got.get(s.name); if (g) { s.punkte = g.punkte; s.wertung = g.wertung; } }
+          let note = 'Alle haben eingegeben.';
+          if (mode === 'vs') {
+            const nums = p.spieler.filter((s) => s.punkte !== '' && s.punkte != null && !isNaN(s.punkte));
+            if (nums.length) {
+              const mx = Math.max(...nums.map((s) => Number(s.punkte)));
+              p.spieler.forEach((s) => { s.sieger = nums.includes(s) && Number(s.punkte) === mx; });
+              note += ' Sieg nach höchster Punktzahl gesetzt – gewinnt bei diesem Spiel jemand anders, unten umstellen.';
+            }
+          }
+          ov.remove(); drawPlayers();
+          passNote.textContent = note + ' Dann Speichern.'; passNote.hidden = false;
+        };
+        dlg.append(ov); handoff();
       };
 
       /* Notiz */
@@ -766,7 +900,7 @@
       const spielField = h('div', 'pt-field'); spielField.append(h('span', 'pt-label', 'Spiel'), pick, sel);
       form.append(top, spielField, expBox, row2,
         (() => { const w = h('div', 'pt-field'); w.append(h('span', 'pt-label', 'Art'), seg, koopBox); return w; })(),
-        (() => { const w = h('div', 'pt-field'); w.append(h('span', 'pt-label', 'Mitspieler'), known, addRow, plist); return w; })(),
+        (() => { const w = h('div', 'pt-field'); w.append(h('span', 'pt-label', 'Mitspieler'), known, addRow, plist, passBtn, passNote); return w; })(),
         field('Notiz', notiz), msg, foot);
       dlg.append(form);
       document.body.append(dlg);
@@ -779,10 +913,12 @@
         if (!sel.value) { browsing = true; drawChosen(); drawBrowse(); return fail('Bitte wähle ein Spiel.', q); }
         if (!/^\d{4}-\d{2}-\d{2}$/.test(datum.value)) return fail('Bitte gib ein Datum an.', datum);
         if (mode === 'koop' && !p.koop) return fail('Gewonnen oder verloren?', bWin);
+        const noStars = p.spieler.find((s) => s.punkte !== '' && s.punkte != null && !isNaN(s.punkte) && rateOf(s) === null);
+        if (noStars) return fail(noStars.name + ' hat Punkte, aber noch keine Sterne. Ohne Bewertung werden die Punkte nicht angenommen.');
         const rec = {
           id: p.id, spiel: sel.value, datum: datum.value, erstellt: p.erstellt || nowIso(),
           erweiterungen: p.erweiterungen || [],
-          spieler: p.spieler.map((s) => ({name: s.name, punkte: s.punkte === '' || s.punkte == null || isNaN(s.punkte) ? '' : Number(s.punkte), sieger: mode === 'vs' && Boolean(s.sieger)})),
+          spieler: p.spieler.map((s) => ({name: s.name, punkte: s.punkte === '' || s.punkte == null || isNaN(s.punkte) ? '' : Number(s.punkte), sieger: mode === 'vs' && Boolean(s.sieger), wertung: rateOf(s) === null ? '' : Math.round(Number(s.wertung))})),
           koop: mode === 'koop' ? p.koop : null,
           dauer: Number(dauer.value) > 0 ? Math.round(Number(dauer.value)) : '',
           notiz: notiz.value.trim()
@@ -806,12 +942,12 @@
     const csvOf = (list) => {
       const q = (v) => { const s = v == null ? '' : String(v); return /[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
       const n = (v) => (v === '' || v == null ? '' : String(v).replace('.', ','));
-      const out = [['Datum', 'Spiel', 'Erweiterungen', 'Art', 'Koop-Ergebnis', 'Spieler', 'Punkte', 'Sieger', 'Dauer (Min)', 'Notiz', 'Partie-ID']];
+      const out = [['Datum', 'Spiel', 'Erweiterungen', 'Art', 'Koop-Ergebnis', 'Spieler', 'Punkte', 'Sieger', 'Bewertung (0–10)', 'Dauer (Min)', 'Notiz', 'Partie-ID']];
       for (const p of list) {
         const base = [p.datum, p.spiel, (p.erweiterungen || []).join(', '), p.koop ? 'Koop' : 'Gegeneinander', p.koop || ''];
         const tail = [n(p.dauer), p.notiz || '', p.id];
         const sp = p.spieler && p.spieler.length ? p.spieler : [null];
-        for (const s of sp) out.push([...base, s ? s.name : '', s ? n(s.punkte) : '', s && s.sieger ? 'ja' : '', ...tail]);
+        for (const s of sp) out.push([...base, s ? s.name : '', s ? n(s.punkte) : '', s && s.sieger ? 'ja' : '', s ? n(s.wertung) : '', ...tail]);
       }
       return '\ufeff' + out.map((r) => r.map(q).join(';')).join('\r\n') + '\r\n';
     };
@@ -976,6 +1112,6 @@
       window.addEventListener('online', () => { if (S.pending.size) sync(); });
     };
 
-    return {inject, wrap, ready, pendingCount, isOwner, remote: () => ({token: S.token, settings: S.settings}), playsList: () => plays(), refresh: () => refresh()};
+    return {inject, wrap, ready, pendingCount, isOwner, remote: () => ({token: S.token, settings: S.settings}), playsList: () => plays(), ratingsOf: (spiel) => { const g = stats().gameRate.get(spiel); return g ? {avg: g.sum / g.n, n: g.n, by: Array.from(g.by.entries()).map(([name, b]) => ({name, avg: b.sum / b.n, n: b.n})).sort((a, b) => b.avg - a.avg || a.name.localeCompare(b.name, 'de'))} : null; }, refresh: () => refresh()};
   };
 })();

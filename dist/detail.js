@@ -49,7 +49,7 @@
         tileBg(card, info);
         const title = card.querySelector('.bg-gcard-title');
         if (title && info && !title.querySelector('.sr-sz-badge')) {
-          const b = h('span', 'sr-sz-badge'); b.title = 'Spickzettel vorhanden'; b.append(icon(ZETTEL));
+          const b = h('span', 'sr-sz-badge'); b.title = 'Guide vorhanden'; b.append(icon(ZETTEL));
           title.append(' ', b);
         }
         if (!card.dataset.srDet) {
@@ -141,7 +141,7 @@
 
       if (info) {
         const b = h('button', 'sr-det-szbtn'); b.type = 'button';
-        b.append(icon(ZETTEL), document.createTextNode('Spickzettel'));
+        b.append(icon(ZETTEL), document.createTextNode('Guide'));
         b.addEventListener('click', () => openSheet(name, info));
         main.append(b);
       }
@@ -153,6 +153,13 @@
       if (!ps.length) main.append(h('p', 'sr-det-empty', 'Noch keine Partie eingetragen.'));
       else {
         main.append(h('p', 'sr-det-count', ps.length + (ps.length === 1 ? ' Partie' : ' Partien')));
+        const rt = ctx.partien && ctx.partien.ratingsOf ? ctx.partien.ratingsOf(name) : null;
+        if (rt) {
+          const f1 = (v) => (Math.round(v * 10) / 10).toLocaleString('de-DE');
+          const rp = h('p', 'sr-det-rate');
+          rp.append(h('b', null, 'Bewertung ' + f1(rt.avg)), document.createTextNode(' von 10 · ' + rt.by.map((x) => x.name + ' ' + f1(x.avg)).join(' · ')));
+          main.append(rp);
+        }
         const ul = h('ul', 'sr-det-plays');
         for (const p of ps.slice(0, 8)) {
           const li = h('li');
@@ -208,14 +215,14 @@
       const css = '<base target="_blank"><style>' + (sz.css || '') + '</style>' + (dark && sz.dark ? '<style>' + sz.dark + '</style>' : '') + '<style>' + MOBIL + '</style>';
       doc = doc.includes('<!--SZ-CSS-->') ? doc.replace('<!--SZ-CSS-->', css) : doc.replace('</head>', '<base target="_blank"><style>' + MOBIL + '</style></head>');
       const el = h('div', 'sr-sz');
-      el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Spickzettel ' + name);
+      el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Guide ' + name);
       tileBg(el, info);
       const bar = h('div', 'sr-sz-bar');
       const bk = h('button', 'sr-det-back', '‹'); bk.type = 'button'; bk.setAttribute('aria-label', 'Zurück'); bk.addEventListener('click', back);
-      bar.append(bk, h('b', null, name), h('span', 'sr-sz-tag', 'Spickzettel'));
+      bar.append(bk, h('b', null, name), h('span', 'sr-sz-tag', 'Guide'));
       const fr = h('iframe', 'sr-sz-frame');
       fr.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');
-      fr.title = 'Spickzettel ' + name;
+      fr.title = 'Guide ' + name;
       fr.srcdoc = doc;
       el.append(bar, fr);
       pushLayer(el, null);
