@@ -484,6 +484,7 @@
         }
       }
       el.append(fv);
+      el.append(personBox(st));
       heatmap(act, st);
 
       /* Im Regal, aber noch nie gespielt: Cover-Raster */
@@ -552,6 +553,73 @@
       /* Zähler im Reiter */
       const tn = document.querySelector('.pt-tabn');
       if (tn) tn.textContent = String(st.ps.length);
+    };
+
+    /* Statistik je Person: Quote, ungeschlagen bei, stärkste Spiele, meistgespielt, lange nicht gespielt */
+    const personStats = (ps, name) => {
+      const g = new Map();
+      const o = {name, n: 0, vsN: 0, vsW: 0, koopN: 0, koopW: 0};
+      for (const p of ps) {
+        const s = (p.spieler || []).find((x) => x.name === name);
+        if (!s) continue;
+        o.n++;
+        const x = g.get(p.spiel) || {spiel: p.spiel, n: 0, vsN: 0, vsW: 0, last: ''};
+        x.n++; if (String(p.datum) > x.last) x.last = String(p.datum);
+        if (p.koop) { o.koopN++; if (p.koop === 'gewonnen') o.koopW++; }
+        else if ((p.spieler || []).length > 1) { o.vsN++; x.vsN++; if (s.sieger) { o.vsW++; x.vsW++; } }
+        g.set(p.spiel, x);
+      }
+      const games = Array.from(g.values());
+      const rate = (x) => x.vsW / x.vsN;
+      o.ungeschlagen = games.filter((x) => x.vsN >= 2 && x.vsW === x.vsN).sort((a, b) => b.vsN - a.vsN || a.spiel.localeCompare(b.spiel, 'de'));
+      o.stark = games.filter((x) => x.vsN >= 2 && x.vsW < x.vsN && x.vsW > 0).sort((a, b) => rate(b) - rate(a) || b.vsN - a.vsN || a.spiel.localeCompare(b.spiel, 'de')).slice(0, 3);
+      o.meist = games.slice().sort((a, b) => b.n - a.n || b.last.localeCompare(a.last)).slice(0, 3);
+      o.lange = games.length >= 4 ? games.slice().sort((a, b) => a.last.localeCompare(b.last) || a.spiel.localeCompare(b.spiel, 'de')).slice(0, 3) : [];
+      return o;
+    };
+    const personBox = (st) => {
+      const box = card('Statistik nach Personen', 'Gegeneinander-Partien mit mindestens zwei Personen zählen für die Quote, Koop extra. „Ungeschlagen“ ab 2 Partien.', 'ps-box');
+      if (!st.names.length) { box.append(emptyBox('Noch keine Mitspieler', 'Sobald Partien mit Namen eingetragen sind, gibt es hier je Person eine Übersicht.')); return box; }
+      if (!st.names.includes(S.statPerson)) S.statPerson = st.names.includes('Ich') ? 'Ich' : st.names[0];
+      const chips = h('div', 'pt-pchips'); chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Person wählen');
+      for (const n of st.names) {
+        const b = h('button', 'pt-pchip'); b.type = 'button';
+        b.append(avatar(n, 'is-xs'), document.createTextNode(n));
+        b.setAttribute('aria-pressed', String(S.statPerson === n));
+        b.addEventListener('click', () => { S.statPerson = n; window.dash.draw('partien'); });
+        chips.append(b);
+      }
+      box.append(chips);
+      const o = personStats(st.ps, S.statPerson);
+      const k = h('div', 'ps-kpis');
+      const kpi = (v, l) => { const d = h('div', 'ps-kpi'); d.append(h('b', null, v), h('span', null, l)); return d; };
+      k.append(kpi(String(o.n), o.n === 1 ? 'Partie' : 'Partien'),
+        kpi(o.vsN ? String(o.vsW) : '–', o.vsN ? 'Siege von ' + o.vsN : 'keine Gegeneinander-Partie'),
+        kpi(o.vsN ? Math.round(o.vsW / o.vsN * 100) + ' %' : '–', 'Siegquote'),
+        kpi(o.koopN ? o.koopW + '/' + o.koopN : '–', 'Koop gewonnen'));
+      k.style.setProperty('--k', pcol(o.name));
+      box.append(k);
+      const sec = (title, list, val, leer) => {
+        const s = h('div', 'ps-sec');
+        s.append(h('span', 'pt-label', title));
+        if (!list.length) { s.append(h('p', 'pt-box-s', leer)); return s; }
+        const ul = h('ul', 'ps-list');
+        for (const x of list) {
+          const li = h('li', 'ps-i');
+          li.append(coverOf(x.spiel, 'sm'), h('b', null, x.spiel), h('small', null, val(x)));
+          ul.append(li);
+        }
+        s.append(ul);
+        return s;
+      };
+      const grid = h('div', 'ps-grid');
+      grid.append(
+        sec('Ungeschlagen bei', o.ungeschlagen, (x) => x.vsW + ' von ' + x.vsN + ' gewonnen', 'Noch kein Spiel mit mindestens 2 Partien, die alle gewonnen wurden.'),
+        sec('Stärkste Spiele', o.stark, (x) => Math.round(x.vsW / x.vsN * 100) + ' % · ' + x.vsW + ' von ' + x.vsN, 'Braucht Spiele mit mindestens 2 Gegeneinander-Partien und mindestens einem Sieg.'),
+        sec('Am meisten gespielt', o.meist, (x) => x.n + '× · zuletzt ' + shortDate(x.last), 'Noch keine Partie.'),
+        sec('Lange nicht gespielt', o.lange, (x) => 'zuletzt ' + shortDate(x.last), 'Kommt ab 4 verschiedenen gespielten Spielen.'));
+      box.append(grid);
+      return box;
     };
 
     /* Ein Spieleabend: Datum, Mitspieler, Partien */

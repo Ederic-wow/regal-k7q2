@@ -1,5 +1,8 @@
 /* Spieleregal: digitaler Würfel (W6 und W20) für alle, Knopf oben neben den Einstellungen.
-   Zufall aus crypto.getRandomValues (ohne Verzerrung), letzte Wahl wird auf dem Gerät gemerkt. */
+   Zufall aus crypto.getRandomValues (ohne Verzerrung), letzte Wahl wird auf dem Gerät gemerkt.
+   Optik: echte 3D-Körper (Würfel, Ikosaeder) aus CSS-3D-Flächen, Licht je Fläche live berechnet,
+   grünes Kunstharz mit Goldzahlen. Der Wurf rollt den Körper, bis die gewürfelte Fläche nach vorn zeigt.
+   Vorher-Stand (flache Würfel): src\wuerfel.vor-optik.js / .css */
 (function () {
   'use strict';
   const KEY = 'spieleregal-wuerfel';
@@ -9,14 +12,137 @@
     do crypto.getRandomValues(a); while (a[0] >= lim);
     return (a[0] % n) + 1;
   };
+  const rnd = () => roll(1000000) / 1000000;
   const load = () => { try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); return {seiten: s.seiten === 20 ? 20 : 6, anzahl: Math.min(6, Math.max(1, Number(s.anzahl) || 1))}; } catch (e) { return {seiten: 6, anzahl: 1}; } };
   const save = (s) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* privat-Modus */ } };
   const PIPS = {1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9]};
-  const face = (seiten, v) => {
+
+  /* ---------- Vektor- und Matrixrechnung (3×3, Zeilen) ---------- */
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+  const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const norm = (a) => mul(a, 1 / Math.hypot(a[0], a[1], a[2]));
+  const mm = (A, B) => A.map((r) => [0, 1, 2].map((j) => r[0] * B[0][j] + r[1] * B[1][j] + r[2] * B[2][j]));
+  const mv = (M, v) => M.map((r) => dot(r, v));
+  const cols = (a, b, c) => [[a[0], b[0], c[0]], [a[1], b[1], c[1]], [a[2], b[2], c[2]]];
+  const tr = (M) => [[M[0][0], M[1][0], M[2][0]], [M[0][1], M[1][1], M[2][1]], [M[0][2], M[1][2], M[2][2]]];
+  const axisRot = (ax, ang) => {
+    const [x, y, z] = norm(ax), c = Math.cos(ang), s = Math.sin(ang), t = 1 - c;
+    return [[t * x * x + c, t * x * y - s * z, t * x * z + s * y], [t * x * y + s * z, t * y * y + c, t * y * z - s * x], [t * x * z - s * y, t * y * z + s * x, t * z * z + c]];
+  };
+  const css3 = (M, o) => 'matrix3d(' + [M[0][0], M[1][0], M[2][0], 0, M[0][1], M[1][1], M[2][1], 0, M[0][2], M[1][2], M[2][2], 0, o ? o[0] : 0, o ? o[1] : 0, o ? o[2] : 0, 1].map((x) => +x.toFixed(5)).join(',') + ')';
+
+  /* ---------- Körper: Flächen mit Normalen, „oben“-Richtung und Zahl ---------- */
+  const PHI = (1 + Math.sqrt(5)) / 2;
+  const icosa = (() => {
+    const V = [];
+    for (const a of [-1, 1]) for (const b of [-PHI, PHI]) V.push([0, a, b], [a, b, 0], [b, 0, a]);
+    const F = [];
+    for (let i = 0; i < 12; i++) for (let j = i + 1; j < 12; j++) for (let k = j + 1; k < 12; k++) {
+      const e = (p, q) => Math.abs(Math.hypot(...sub(V[p], V[q])) - 2) < 1e-6;
+      if (e(i, j) && e(j, k) && e(i, k)) F.push([V[i], V[j], V[k]]);
+    }
+    /* Zahlen: Gegenüberliegende Flächen ergeben zusammen 21 */
+    const cen = F.map((f) => mul(add(add(f[0], f[1]), f[2]), 1 / 3));
+    const num = new Array(F.length).fill(0); let k = 1;
+    cen.forEach((c, i) => {
+      if (num[i]) return;
+      const j = cen.findIndex((d) => Math.hypot(...add(c, d)) < 1e-6);
+      num[i] = k; num[j] = 21 - k; k++;
+    });
+    return F.map((f, i) => ({v: f, c: cen[i], num: num[i]}));
+  })();
+
+  const buildD20 = (wrap, R) => {
+    const s = 25; /* Kantenlänge 2·s px */
+    const W = 2 * s, H = W * Math.sqrt(3) / 2;
+    return icosa.map((f) => {
+      let [A, B, C] = f.v.map((p) => mul(p, s));
+      let ex = mul(sub(B, C), 1 / W);
+      let o = sub(A, mul(ex, W / 2)), ey = mul(sub(C, o), 1 / H);
+      if (dot(cross(ex, ey), f.c) < 0) { [B, C] = [C, B]; ex = mul(sub(B, C), 1 / W); o = sub(A, mul(ex, W / 2)); ey = mul(sub(C, o), 1 / H); }
+      const n = norm(f.c);
+      const el = h('div', 'wf-f is-tri');
+      el.style.width = W + 'px'; el.style.height = H + 'px';
+      el.style.transform = css3(cols(ex, ey, n), o);
+      const b = h('b', f.num === 6 || f.num === 9 ? 'is-u' : null, String(f.num));
+      el.append(b);
+      wrap.append(el);
+      return {el, n, up: norm(sub(A, mul(f.c, s))), num: f.num};
+    });
+  };
+  const buildD6 = (wrap) => {
+    const s = 30;
+    const SIDES = [[[1, 0, 0], 1], [[-1, 0, 0], 6], [[0, -1, 0], 2], [[0, 1, 0], 5], [[0, 0, 1], 3], [[0, 0, -1], 4]];
+    return SIDES.map(([n, v]) => {
+      const u = Math.abs(n[1]) ? [0, 0, n[1] > 0 ? -1 : 1] : [0, -1, 0];
+      const r = cross(n, u);
+      const A = mul(add(sub(n, r), u), s), B = mul(add(add(n, r), u), s), C = mul(sub(sub(n, r), u), s);
+      const ex = mul(sub(B, A), 1 / (2 * s)), ey = mul(sub(C, A), 1 / (2 * s));
+      const el = h('div', 'wf-f is-sq');
+      el.style.width = el.style.height = 2 * s + 'px';
+      el.style.transform = css3(cols(ex, ey, n), A);
+      for (let i = 1; i <= 9; i++) { const p = h('i'); if (PIPS[v].includes(i)) p.className = 'on'; el.append(p); }
+      wrap.append(el);
+      return {el, n, up: u, num: v};
+    });
+  };
+
+  /* Licht von oben links vorn, Glanzpunkt über den Halbvektor */
+  const L = norm([-0.45, -0.7, 1]), HV = norm(add(L, [0, 0, 1]));
+  const shade = (faces, R) => {
+    for (const f of faces) {
+      const rn = mv(R, f.n);
+      if (rn[2] < -0.02) { f.el.style.visibility = 'hidden'; continue; }
+      f.el.style.visibility = '';
+      const d = Math.max(0, dot(rn, L));
+      f.el.style.setProperty('--l', (0.32 + 0.68 * d).toFixed(3));
+      f.el.style.setProperty('--s', Math.pow(Math.max(0, dot(rn, HV)), 24).toFixed(3));
+    }
+  };
+  /* Drehung, die Fläche f nach vorn (leicht geneigt) und ihre Oberkante nach oben bringt */
+  const faceFront = (f, tilt) => {
+    const t = norm(tilt);
+    const upS = norm(sub([0, -1, 0], mul(t, dot([0, -1, 0], t))));
+    const S = cols(f.n, f.up, cross(f.n, f.up)), T = cols(t, upS, cross(t, upS));
+    return mm(T, tr(S));
+  };
+
+  const makeDie = (seiten) => {
     const d = h('span', 'wf-die ' + (seiten === 6 ? 'is-w6' : 'is-w20'));
-    if (seiten === 6) { for (let i = 1; i <= 9; i++) { const p = h('i'); if (PIPS[v].includes(i)) p.className = 'on'; d.append(p); } d.setAttribute('aria-label', String(v)); }
-    else { d.append(h('b', null, String(v))); if (v === 20) d.classList.add('is-max'); if (v === 1) d.classList.add('is-min'); }
-    return d;
+    const body = h('span', 'wf-3d');
+    d.append(body, h('span', 'wf-shadow'));
+    const faces = seiten === 6 ? buildD6(body) : buildD20(body);
+    const tilt = seiten === 6 ? [-0.5, -0.62, 1] : [-0.16, -0.24, 1];
+    let R = faceFront(faces.find((f) => f.num === seiten), tilt), anim = 0;
+    const apply = (M, hop) => { body.style.transform = (hop ? 'translateY(' + (-hop).toFixed(1) + 'px) ' : '') + css3(M); shade(faces, M); };
+    apply(R);
+    d.classList.add('is-idle');
+    d.setAttribute('aria-label', 'noch nicht gewürfelt');
+    const rollTo = (v, ms, done) => {
+      cancelAnimationFrame(anim);
+      d.classList.remove('is-idle', 'is-max', 'is-min');
+      d.dataset.v = String(v);
+      d.setAttribute('aria-label', String(v));
+      const R1 = faceFront(faces.find((f) => f.num === v), tilt);
+      const fin = () => { R = R1; apply(R1); if (seiten === 20 && v === 20) d.classList.add('is-max'); if (seiten === 20 && v === 1) d.classList.add('is-min'); if (done) done(); };
+      if (!ms) { fin(); return; }
+      const axis = norm([rnd() - 0.5, rnd() - 0.5, (rnd() - 0.5) * 0.6]);
+      const ang = Math.PI * (3 + rnd() * 2);
+      const t0 = performance.now();
+      const step = (now) => {
+        const t = Math.min(1, (now - t0) / ms);
+        if (t >= 1) { fin(); return; }
+        const e = 1 - Math.pow(1 - t, 3);
+        const hop = Math.abs(Math.sin(t * Math.PI * 2.2)) * 22 * (1 - t);
+        apply(mm(axisRot(axis, ang * (1 - e)), R1), hop);
+        anim = requestAnimationFrame(step);
+      };
+      anim = requestAnimationFrame(step);
+    };
+    return {el: d, rollTo};
   };
 
   let dlg = null;
@@ -41,27 +167,31 @@
     const go = h('button', 'pt-btn wf-go', 'Würfeln');
     [b6, b20, minus, plus, go].forEach((b) => { b.type = 'button'; });
 
-    const draw = (vals) => {
+    let dice = [];
+    const draw = () => {
       b6.setAttribute('aria-pressed', String(st.seiten === 6)); b20.setAttribute('aria-pressed', String(st.seiten === 20));
       cv.textContent = String(st.anzahl); minus.disabled = st.anzahl <= 1; plus.disabled = st.anzahl >= 6;
-      tray.replaceChildren(...(vals || Array(st.anzahl).fill(null)).map((v) => (v ? face(st.seiten, v) : h('span', 'wf-die is-empty ' + (st.seiten === 6 ? 'is-w6' : 'is-w20'), '?'))));
+      dice = Array.from({length: st.anzahl}, () => makeDie(st.seiten));
+      tray.classList.toggle('is-many', st.anzahl > 3);
+      tray.replaceChildren(...dice.map((d) => d.el));
     };
     let busy = false;
     const doRoll = () => {
       if (busy) return; busy = true;
       if (navigator.vibrate) navigator.vibrate(25);
-      const end = Array.from({length: st.anzahl}, () => roll(st.seiten));
+      const end = dice.map(() => roll(st.seiten));
       const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      let k = 0; const steps = still ? 0 : 7;
       tray.classList.add('is-rolling'); sum.textContent = '';
-      const tick = () => {
-        if (k < steps) { draw(end.map(() => roll(st.seiten))); k++; setTimeout(tick, 55 + k * 12); return; }
-        tray.classList.remove('is-rolling'); draw(end);
+      let left = dice.length;
+      const done = () => {
+        if (--left) return;
+        tray.classList.remove('is-rolling');
         const total = end.reduce((a, b) => a + b, 0);
         sum.textContent = st.anzahl > 1 ? 'Summe ' + total + ' (' + end.join(' + ') + ')' : (st.seiten === 20 && end[0] === 20 ? 'Volltreffer: 20!' : st.seiten === 20 && end[0] === 1 ? 'Autsch: 1' : 'Gewürfelt: ' + total);
+        if (navigator.vibrate) navigator.vibrate(12);
         busy = false;
       };
-      tick();
+      dice.forEach((d, i) => d.rollTo(end[i], still ? 0 : 950 + i * 90 + roll(200), done));
     };
     b6.addEventListener('click', () => { st.seiten = 6; save(st); sum.textContent = ''; draw(); });
     b20.addEventListener('click', () => { st.seiten = 20; save(st); sum.textContent = ''; draw(); });
@@ -83,5 +213,5 @@
     if (set) set.before(b); else top.append(b);
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
-  window.SpieleregalWuerfel = {open, roll};
+  window.SpieleregalWuerfel = {open, roll, _icosa: icosa};
 })();

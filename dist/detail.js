@@ -231,7 +231,8 @@
 
     return {
       wrap: {'regal-karten': (orig) => (el) => { orig(el); decorate(el); }},
-      ready: () => decorate(document)
+      ready: () => decorate(document),
+      open: (name) => open(name, null)
     };
   };
 })();

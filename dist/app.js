@@ -245,7 +245,11 @@
       ? window.SpieleregalDetail({rows, allRows, sheets: payload.spickzettel || null, preise: payload.preise || null, partien,
         isOwner: () => Boolean(partien && partien.isOwner && partien.isOwner())})
       : null;
-    const mods = [partien, wert, abg, kachelMod(), det].filter(Boolean);
+    /* „Was spielen wir heute?“ (heute.js): Knopf oben, öffnet passende Spiele in der Detailansicht */
+    const heute = typeof window.SpieleregalHeute === 'function'
+      ? window.SpieleregalHeute({rows, partien, goneNames: () => (abg ? abg.goneNames() : []), openDetail: det && det.open ? det.open : null})
+      : null;
+    const mods = [partien, wert, abg, kachelMod(), det, heute].filter(Boolean);
     const wraps = {};
     for (const m of mods) for (const [name, w] of Object.entries(m.wrap || {})) { const prev = wraps[name]; wraps[name] = prev ? (fn) => w(prev(fn)) : w; }
     const hooks = {
