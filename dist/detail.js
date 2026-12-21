@@ -1,0 +1,230 @@
+/* Spieleregal: Detailansicht beim Antippen einer Spielkarte und Spickzettel in der App (offline, aus data.enc).
+   Kacheln heben sich vom Hintergrund ab: Spiele mit Spickzettel bekommen den Farbverlauf ihres Zettels
+   (aus dessen --decor-light/--decor-dark), alle anderen eine neutrale, leicht abgesetzte Fläche.
+   "+ Partie" und "Aussortieren" nutzen die vorhandenen Knöpfe der Module partien.js und abgaenge.js. */
+(() => {
+  'use strict';
+
+  window.SpieleregalDetail = (ctx) => {
+    const NS = 'http://www.w3.org/2000/svg';
+    const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    const icon = (paths) => {
+      const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 16 16'); s.setAttribute('aria-hidden', 'true');
+      for (const d of paths) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); s.append(p); }
+      return s;
+    };
+    const ZETTEL = ['M4 1.5h5.5L12.5 4.5V14.5H4z', 'M6 7h4.5M6 9.5h4.5M6 12h3'];
+    const rows = ctx.rows || [];
+    const rowOf = (name) => rows.find((r) => r.spiel === name) || (ctx.allRows || []).find((r) => r.spiel === name) || null;
+    const isOwner = () => Boolean(ctx.isOwner && ctx.isOwner());
+
+    /* ---------- Spickzettel aus data.enc ---------- */
+    const sz = ctx.sheets && Array.isArray(ctx.sheets.zettel) ? ctx.sheets : null;
+    const sheetOf = new Map();
+    if (sz) {
+      for (const z of sz.zettel) {
+        const v = (re) => { const m = String(z.html || '').match(re); return m ? m[1].trim() : ''; };
+        const info = {datei: z.datei, html: String(z.html || ''),
+          dDark: v(/--decor-dark:([^;]*);/) || v(/--page-dark:([^;]*);/), dLight: v(/--decor-light:([^;]*);/) || v(/--page-light:([^;]*);/)};
+        for (const s of z.spiele || []) sheetOf.set(s, info);
+      }
+    }
+    const isDark = () => {
+      const t = document.documentElement.dataset.theme;
+      return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    };
+    const tileBg = (el, info) => {
+      if (info && info.dDark) el.style.setProperty('--sr-sz-d', info.dDark); else el.style.removeProperty('--sr-sz-d');
+      if (info && info.dLight) el.style.setProperty('--sr-sz-l', info.dLight); else el.style.removeProperty('--sr-sz-l');
+    };
+
+    /* ---------- Kacheln ---------- */
+    const decorate = (root) => {
+      (root || document).querySelectorAll('#regal .bg-gcard').forEach((card) => {
+        const name = card.dataset.spiel;
+        if (!name) return;
+        const info = sheetOf.get(name) || null;
+        card.classList.add('sr-lift');
+        card.classList.toggle('sr-has-sz', Boolean(info));
+        tileBg(card, info);
+        const title = card.querySelector('.bg-gcard-title');
+        if (title && info && !title.querySelector('.sr-sz-badge')) {
+          const b = h('span', 'sr-sz-badge'); b.title = 'Spickzettel vorhanden'; b.append(icon(ZETTEL));
+          title.append(' ', b);
+        }
+        if (!card.dataset.srDet) {
+          card.dataset.srDet = '1';
+          card.tabIndex = 0;
+          card.setAttribute('role', 'button');
+          card.setAttribute('aria-label', 'Details: ' + name);
+          card.addEventListener('click', (ev) => { if (ev.target.closest('button, a, input, select, textarea, label')) return; open(card.dataset.spiel, card); });
+          card.addEventListener('keydown', (ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === card) { ev.preventDefault(); open(card.dataset.spiel, card); } });
+        }
+      });
+    };
+
+    /* ---------- Ebenen (Detail, Spickzettel) mit Zurück-Taste ---------- */
+    const layers = [];
+    const pushLayer = (el, onClose) => {
+      document.body.append(el);
+      document.documentElement.classList.add('sr-det-open');
+      layers.push({el, onClose});
+      history.pushState({srLayer: layers.length}, '');
+      requestAnimationFrame(() => el.classList.add('is-in'));
+    };
+    const popLayer = () => {
+      const l = layers.pop();
+      if (!l) return;
+      l.el.remove();
+      if (l.onClose) l.onClose();
+      if (!layers.length) document.documentElement.classList.remove('sr-det-open');
+    };
+    window.addEventListener('popstate', () => { if (layers.length) popLayer(); });
+    const back = () => { if (layers.length) history.back(); };
+    document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && layers.length && !document.querySelector('dialog[open]')) back(); });
+
+    /* ---------- Hilfen ---------- */
+    const num = (x, d) => (x == null || x === '' || isNaN(Number(x)) ? '' : Number(x).toLocaleString('de-DE', {minimumFractionDigits: d, maximumFractionDigits: d}));
+    const money = (b, cur) => (b == null || b === '' ? '' : Number(b).toLocaleString('de-DE', {style: 'currency', currency: String(cur || 'EUR').toUpperCase()}));
+    const fmtDate = (s) => { const d = new Date(String(s) + 'T00:00:00'); return isNaN(d) ? String(s || '') : d.toLocaleDateString('de-DE', {day: 'numeric', month: 'short', year: 'numeric'}); };
+    const fact = (label, value, small) => { const d = h('div'); d.append(h('b', null, label), h('span', null, value)); if (small) d.append(h('small', null, small)); return d; };
+    const row = (k, v) => { const d = h('div', 'sr-det-row'); d.append(h('span', null, k), h('b', null, v)); return d; };
+    const neuOf = (name) => ((ctx.preise && Array.isArray(ctx.preise.neu)) ? ctx.preise.neu.find((n) => n.spiel === name) : null) || null;
+    const kaufOf = (name) => {
+      const k = (ctx.preise && ctx.preise.kauf) || {};
+      const e = k.einzeln && k.einzeln[name];
+      if (e) return money(e.betrag, e.waehrung) + (e.hinweis ? ' · ' + e.hinweis : '');
+      const p = (k.pakete || []).find((x) => Array.isArray(x.spiele) && x.spiele.includes(name));
+      if (p) { const andere = p.spiele.filter((s) => s !== name); return 'im Paket' + (andere.length ? ' mit ' + andere.join(', ') : '') + (p.betrag != null ? ' · ' + money(p.betrag, p.waehrung) : ''); }
+      return '';
+    };
+
+    /* ---------- Detailansicht ---------- */
+    let current = null; /* {name, card, el} */
+    const render = () => {
+      if (!current) return;
+      const {name, el} = current;
+      const card = document.querySelector('#regal .bg-gcard[data-spiel="' + CSS.escape(name) + '"]') || current.card;
+      current.card = card;
+      const r = rowOf(name) || {spiel: name};
+      const info = sheetOf.get(name) || null;
+      tileBg(el, info);
+      el.classList.toggle('sr-has-sz', Boolean(info));
+      const scroll = el.querySelector('.sr-det-scroll');
+      const keep = scroll ? scroll.scrollTop : 0;
+      const sc = h('div', 'sr-det-scroll');
+
+      const bar = h('div', 'sr-det-bar');
+      const bk = h('button', 'sr-det-back', '‹ Regal'); bk.type = 'button'; bk.addEventListener('click', back);
+      bar.append(bk);
+      sc.append(bar);
+
+      /* Schachtel wie auf der Kachel (echtes Cover), nur größer */
+      const hero = h('div', 'sr-det-hero');
+      const src = card && (card.querySelector(':scope > .sr-box') || card.querySelector('.bg-cover'));
+      if (src) { const c = src.cloneNode(true); c.removeAttribute('id'); hero.append(c); }
+      sc.append(hero);
+
+      const main = h('div', 'sr-det-main');
+      if (r.art) main.append(h('div', 'sr-det-kick', r.art));
+      main.append(h('h1', 'sr-det-t', name));
+      if (r.jahr) main.append(h('div', 'sr-det-yr', String(r.jahr)));
+      if (r.status) main.append(h('span', 'sr-det-status', r.status));
+
+      const facts = h('div', 'sr-det-facts');
+      if (r.min || r.max) facts.append(fact('Spieler', r.min === r.max ? String(r.min) : r.min + '–' + r.max, r.beste ? 'am besten zu ' + String(r.beste).replace(/,/g, ', ') : ''));
+      if (r.dauer_text || r.dauer) facts.append(fact('Dauer', r.dauer_text || r.dauer + ' Min.'));
+      if (r.gewicht) facts.append(fact('Gewicht', num(r.gewicht, 2) + ' / 5', 'BGG'));
+      if (r.bgg) facts.append(fact('Wertung', num(r.bgg, 2), 'BGG'));
+      if (facts.childElementCount) main.append(facts);
+      if (r.kurz) main.append(h('p', 'sr-det-lead', r.kurz));
+
+      if (info) {
+        const b = h('button', 'sr-det-szbtn'); b.type = 'button';
+        b.append(icon(ZETTEL), document.createTextNode('Spickzettel'));
+        b.addEventListener('click', () => openSheet(name, info));
+        main.append(b);
+      }
+
+      /* Partien */
+      main.append(h('h2', 'sr-det-h', 'Partien'));
+      const ps = (ctx.partien && ctx.partien.playsList ? ctx.partien.playsList() : []).filter((p) => p.spiel === name)
+        .sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
+      if (!ps.length) main.append(h('p', 'sr-det-empty', 'Noch keine Partie eingetragen.'));
+      else {
+        main.append(h('p', 'sr-det-count', ps.length + (ps.length === 1 ? ' Partie' : ' Partien')));
+        const ul = h('ul', 'sr-det-plays');
+        for (const p of ps.slice(0, 8)) {
+          const li = h('li');
+          li.append(h('span', 'sr-det-pd', fmtDate(p.datum)));
+          const who = h('span', 'sr-det-pw');
+          (p.spieler || []).forEach((s, i) => { if (i) who.append(', '); who.append(s.sieger ? h('b', null, s.name) : document.createTextNode(s.name)); });
+          li.append(who);
+          ul.append(li);
+        }
+        main.append(ul);
+        if (ps.length > 8) main.append(h('p', 'sr-det-empty', '… und ' + (ps.length - 8) + ' ältere im Reiter Partien.'));
+      }
+      const add = card && card.querySelector('.pt-card-add');
+      if (add) { const b = h('button', 'sr-det-btn', '+ Partie'); b.type = 'button'; b.addEventListener('click', () => add.click()); main.append(b); }
+
+      /* Nur für den Besitzer */
+      if (isOwner()) {
+        const own = h('div', 'sr-det-own');
+        own.append(h('div', 'sr-det-ownt', 'Nur für dich'));
+        const n = neuOf(name);
+        if (n && n.preis_eur != null) own.append(row('Neupreis', money(n.preis_eur, 'EUR') + (n.shop ? ' · ' + n.shop : '')));
+        const k = kaufOf(name); if (k) own.append(row('Kaufpreis', k));
+        if (r.notiz) own.append(row('Notiz', r.notiz));
+        if (r.kaufnotiz) own.append(row('Kaufnotiz', r.kaufnotiz));
+        if (own.childElementCount > 1) main.append(own);
+        const out = card && card.querySelector('.ab-card-out');
+        if (out) { const b = h('button', 'sr-det-out', 'Aussortieren …'); b.type = 'button'; b.addEventListener('click', () => out.click()); main.append(b); }
+      }
+      sc.append(main);
+      el.replaceChildren(sc);
+      sc.scrollTop = keep;
+    };
+    const open = (name, card) => {
+      if (!name) return;
+      const el = h('div', 'sr-det');
+      el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', name);
+      current = {name, card, el};
+      render();
+      pushLayer(el, () => { current = null; if (card && card.isConnected) card.focus({preventScroll: true}); });
+      const b = el.querySelector('.sr-det-back'); if (b) b.focus({preventScroll: true});
+    };
+    /* Partie eingetragen, Token geändert usw.: offene Detailansicht neu zeichnen */
+    window.addEventListener('sr-refresh', () => { if (current) setTimeout(render, 0); });
+
+    /* ---------- Spickzettel-Ansicht ---------- */
+    const MOBIL = '@media (max-width: 760px) { body { padding: 0 !important; } .sheet { max-width: none !important; padding: 18px 16px 48px !important; }' +
+      ' .two, .cards, .cards.trio, .rules3, .tips, .quotes, .act, .score { grid-template-columns: 1fr !important; display: grid !important; }' +
+      ' .facts { grid-template-columns: 1fr 1fr !important; } .check, .later ul { columns: 1 !important; } .hero { flex-wrap: wrap; } .hero h1 { font-size: 24pt; }' +
+      ' table { font-size: 9pt; } .flow { flex-direction: column; } }';
+    const openSheet = (name, info) => {
+      const dark = isDark();
+      let doc = info.html;
+      const css = '<base target="_blank"><style>' + (sz.css || '') + '</style>' + (dark && sz.dark ? '<style>' + sz.dark + '</style>' : '') + '<style>' + MOBIL + '</style>';
+      doc = doc.includes('<!--SZ-CSS-->') ? doc.replace('<!--SZ-CSS-->', css) : doc.replace('</head>', '<base target="_blank"><style>' + MOBIL + '</style></head>');
+      const el = h('div', 'sr-sz');
+      el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Spickzettel ' + name);
+      tileBg(el, info);
+      const bar = h('div', 'sr-sz-bar');
+      const bk = h('button', 'sr-det-back', '‹'); bk.type = 'button'; bk.setAttribute('aria-label', 'Zurück'); bk.addEventListener('click', back);
+      bar.append(bk, h('b', null, name), h('span', 'sr-sz-tag', 'Spickzettel'));
+      const fr = h('iframe', 'sr-sz-frame');
+      fr.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');
+      fr.title = 'Spickzettel ' + name;
+      fr.srcdoc = doc;
+      el.append(bar, fr);
+      pushLayer(el, null);
+      bk.focus({preventScroll: true});
+    };
+
+    return {
+      wrap: {'regal-karten': (orig) => (el) => { orig(el); decorate(el); }},
+      ready: () => decorate(document)
+    };
+  };
+})();

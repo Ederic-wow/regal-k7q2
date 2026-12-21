@@ -240,7 +240,12 @@
     const wert = typeof window.SpieleregalWert === 'function' && payload.preise
       ? window.SpieleregalWert({rows, preise: payload.preise, isOwner: () => Boolean(partien && partien.isOwner && partien.isOwner()), goneNames: () => (abg ? abg.goneNames() : [])})
       : null;
-    const mods = [partien, wert, abg, kachelMod()].filter(Boolean);
+    /* Detailansicht + Spickzettel (detail.js): Spickzettel kommen verschlüsselt aus data.enc (payload.spickzettel); als letztes, damit die Schachtel-Optik schon steht */
+    const det = typeof window.SpieleregalDetail === 'function'
+      ? window.SpieleregalDetail({rows, allRows, sheets: payload.spickzettel || null, preise: payload.preise || null, partien,
+        isOwner: () => Boolean(partien && partien.isOwner && partien.isOwner())})
+      : null;
+    const mods = [partien, wert, abg, kachelMod(), det].filter(Boolean);
     const wraps = {};
     for (const m of mods) for (const [name, w] of Object.entries(m.wrap || {})) { const prev = wraps[name]; wraps[name] = prev ? (fn) => w(prev(fn)) : w; }
     const hooks = {
