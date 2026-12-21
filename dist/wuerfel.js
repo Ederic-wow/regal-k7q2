@@ -1,8 +1,8 @@
 /* Spieleregal: digitaler Würfel (W6 und W20) für alle, Knopf oben neben den Einstellungen.
    Zufall aus crypto.getRandomValues (ohne Verzerrung), letzte Wahl wird auf dem Gerät gemerkt.
    Optik: echte 3D-Körper (Würfel, Ikosaeder) aus CSS-3D-Flächen, Licht je Fläche live berechnet,
-   grünes Kunstharz mit Goldzahlen. Der Wurf rollt den Körper, bis die gewürfelte Fläche nach vorn zeigt.
-   Vorher-Stand (flache Würfel): src\wuerfel.vor-optik.js / .css */
+   grünes Glas mit Goldzahlen (durchscheinend, Rückseiten sichtbar, Licht im Inneren). Der Wurf rollt den Körper, bis die gewürfelte Fläche nach vorn zeigt.
+   Vorher-Stand (flache Würfel): src\wuerfel.vor-optik.js / .css; vor dem D20-Ausbau: src\wuerfel.vor-d20plus.js / .css; Harz-Look vor dem Glas: src\wuerfel.vor-glas.js / .css */
 (function () {
   'use strict';
   const KEY = 'spieleregal-wuerfel';
@@ -55,10 +55,12 @@
     return F.map((f, i) => ({v: f, c: cen[i], num: num[i]}));
   })();
 
-  const buildD20 = (wrap, R) => {
-    const s = 25; /* Kantenlänge 2·s px */
+  /* Goldflocken im Harz: feste Lage je Fläche (wie eingegossen), funkeln mit dem Glanzpunkt */
+  const flake = (i, k) => { const x = Math.sin((i + 1) * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
+  const buildD20 = (wrap, s) => {
+    /* Kantenlänge 2·s px */
     const W = 2 * s, H = W * Math.sqrt(3) / 2;
-    return icosa.map((f) => {
+    return icosa.map((f, i) => {
       let [A, B, C] = f.v.map((p) => mul(p, s));
       let ex = mul(sub(B, C), 1 / W);
       let o = sub(A, mul(ex, W / 2)), ey = mul(sub(C, o), 1 / H);
@@ -67,6 +69,11 @@
       const el = h('div', 'wf-f is-tri');
       el.style.width = W + 'px'; el.style.height = H + 'px';
       el.style.transform = css3(cols(ex, ey, n), o);
+      for (let k = 0; k < 3; k++) {
+        /* Punkt sicher im Dreieck: y 30–88 %, x innerhalb der Breite auf dieser Höhe */
+        const y = 30 + flake(i, k) * 58, half = (y / 100) * 50 * 0.8;
+        el.style.setProperty('--g' + k, (50 + (flake(i, k + 7) * 2 - 1) * half).toFixed(1) + '% ' + y.toFixed(1) + '%');
+      }
       const b = h('b', f.num === 6 || f.num === 9 ? 'is-u' : null, String(f.num));
       el.append(b);
       wrap.append(el);
@@ -93,13 +100,14 @@
   /* Licht von oben links vorn, Glanzpunkt über den Halbvektor */
   const L = norm([-0.45, -0.7, 1]), HV = norm(add(L, [0, 0, 1]));
   const shade = (faces, R) => {
+    /* Glas: Rückseiten bleiben sichtbar (durchscheinend, dunkler, Zahlen nur schwach gespiegelt) */
     for (const f of faces) {
       const rn = mv(R, f.n);
-      if (rn[2] < -0.02) { f.el.style.visibility = 'hidden'; continue; }
-      f.el.style.visibility = '';
-      const d = Math.max(0, dot(rn, L));
+      const back = rn[2] < 0;
+      if (back !== f.back) { f.back = back; f.el.classList.toggle('is-back', back); }
+      const d = Math.max(0, dot(back ? mul(rn, -1) : rn, L));
       f.el.style.setProperty('--l', (0.32 + 0.68 * d).toFixed(3));
-      f.el.style.setProperty('--s', Math.pow(Math.max(0, dot(rn, HV)), 24).toFixed(3));
+      f.el.style.setProperty('--s', back ? '0' : Math.pow(Math.max(0, dot(rn, HV)), 24).toFixed(3));
     }
   };
   /* Drehung, die Fläche f nach vorn (leicht geneigt) und ihre Oberkante nach oben bringt */
@@ -110,24 +118,90 @@
     return mm(T, tr(S));
   };
 
-  const makeDie = (seiten) => {
-    const d = h('span', 'wf-die ' + (seiten === 6 ? 'is-w6' : 'is-w20'));
+  /* ---------- WebGL-Glaswürfel (wuerfel-gl.js + three/), wird beim ersten Öffnen nachgeladen ---------- */
+  let GL = null, glTried = false;
+  const cssOnly = () => { try { return localStorage.getItem('spieleregal-wuerfel-css') === '1'; } catch (e) { return false; } };
+  const loadGL = (cb) => {
+    if (glTried || cssOnly()) return; glTried = true;
+    import('./wuerfel-gl.js').then((m) => { if (m.ok) { GL = m; cb(); } }).catch(() => { /* kein WebGL/offline ohne Cache: CSS-Würfel bleibt */ });
+  };
+  const d6Faces = () => [[[1, 0, 0], 1], [[-1, 0, 0], 6], [[0, -1, 0], 2], [[0, 1, 0], 5], [[0, 0, 1], 3], [[0, 0, -1], 4]]
+    .map(([n, v]) => ({n, up: Math.abs(n[1]) ? [0, 0, n[1] > 0 ? -1 : 1] : [0, -1, 0], num: v}));
+  const d20Faces = () => icosa.map((f) => ({n: norm(f.c), up: norm(sub(f.v[0], f.c)), num: f.num}));
+  const TILT = {6: [-0.5, -0.62, 1], 20: [-0.16, -0.24, 1]};
+  /* Test: Beschriftung jeder Fläche steht nach dem Wurf aufrecht und ungespiegelt (rechts = rechts, oben = oben) */
+  const glCheck = () => {
+    if (!GL) return null;
+    let bad = 0;
+    for (const seiten of [6, 20]) {
+      const faces = seiten === 6 ? d6Faces() : d20Faces();
+      for (const a of GL.axes(seiten, seiten === 6 ? d6Faces() : icosa)) {
+        const R = faceFront(faces.find((f) => f.num === a.num), TILT[seiten]);
+        const u = mv(R, a.u), w = mv(R, a.w);
+        if (!(u[0] > 0.5 && w[1] < -0.5)) bad++;
+      }
+    }
+    return bad;
+  };
+
+  /* Volltreffer: Goldfunken fliegen aus der Mitte */
+  const burst = (d) => {
+    const b = h('span', 'wf-burst');
+    for (let i = 0; i < 16; i++) {
+      const sp = h('i');
+      sp.style.setProperty('--a', (i * 22.5 + roll(14)) + 'deg');
+      sp.style.setProperty('--r', (58 + roll(34)) + 'px');
+      sp.style.setProperty('--d', (roll(120) - 1) + 'ms');
+      b.append(sp);
+    }
+    d.append(b);
+    setTimeout(() => b.remove(), 1400);
+  };
+
+  const makeDie = (seiten, solo) => {
+    const d = h('span', 'wf-die ' + (seiten === 6 ? 'is-w6' : 'is-w20') + (solo ? ' is-solo' : ''));
     const body = h('span', 'wf-3d');
-    d.append(body, h('span', 'wf-shadow'));
-    const faces = seiten === 6 ? buildD6(body) : buildD20(body);
-    const tilt = seiten === 6 ? [-0.5, -0.62, 1] : [-0.16, -0.24, 1];
+    const shadow = h('span', 'wf-shadow');
+    const core = h('span', 'wf-core'); /* Licht im Inneren, scheint durch die Glasflächen */
+    const s = seiten === 6 ? 30 : solo ? 34 : 25;
+    let gl = null, faces;
+    if (GL) {
+      try {
+        const big = seiten === 20 && solo;
+        gl = GL.create(d, seiten, seiten === 6 ? d6Faces() : icosa, s, big ? 156 : 110, big ? 166 : 118);
+        d.classList.add('is-gl'); d.append(shadow, gl.canvas);
+        faces = seiten === 6 ? d6Faces() : d20Faces();
+      } catch (e) { gl = null; }
+    }
+    if (!gl) { d.append(shadow, core, body); faces = seiten === 6 ? buildD6(body) : buildD20(body, s); }
+    const tilt = TILT[seiten];
     let R = faceFront(faces.find((f) => f.num === seiten), tilt), anim = 0;
-    const apply = (M, hop) => { body.style.transform = (hop ? 'translateY(' + (-hop).toFixed(1) + 'px) ' : '') + css3(M); shade(faces, M); };
+    const apply = (M, hop) => {
+      if (gl) gl.draw(M, hop);
+      else {
+        body.style.transform = (hop ? 'translateY(' + (-hop).toFixed(1) + 'px) ' : '') + css3(M); shade(faces, M);
+        core.style.translate = '0 ' + (-(hop || 0)).toFixed(1) + 'px';
+      }
+      /* Schatten bleibt am Boden: kleiner und blasser, je höher der Würfel springt */
+      const k = Math.min(1, (hop || 0) / 40);
+      shadow.style.transform = 'translateX(-50%) scale(' + (1 - 0.45 * k).toFixed(3) + ')'; shadow.style.opacity = (1 - 0.6 * k).toFixed(3);
+    };
     apply(R);
     d.classList.add('is-idle');
     d.setAttribute('aria-label', 'noch nicht gewürfelt');
     const rollTo = (v, ms, done) => {
       cancelAnimationFrame(anim);
-      d.classList.remove('is-idle', 'is-max', 'is-min');
+      d.classList.remove('is-idle', 'is-max', 'is-min', 'is-land');
       d.dataset.v = String(v);
       d.setAttribute('aria-label', String(v));
       const R1 = faceFront(faces.find((f) => f.num === v), tilt);
-      const fin = () => { R = R1; apply(R1); if (seiten === 20 && v === 20) d.classList.add('is-max'); if (seiten === 20 && v === 1) d.classList.add('is-min'); if (done) done(); };
+      const fin = () => {
+        R = R1; apply(R1);
+        if (ms) { void d.offsetWidth; d.classList.add('is-land'); if (gl) gl.zap(seiten === 20 && v === 20); }
+        if (seiten === 20 && v === 20) { d.classList.add('is-max'); if (ms) burst(d); }
+        if (seiten === 20 && v === 1) d.classList.add('is-min');
+        if (done) done();
+      };
       if (!ms) { fin(); return; }
       const axis = norm([rnd() - 0.5, rnd() - 0.5, (rnd() - 0.5) * 0.6]);
       const ang = Math.PI * (3 + rnd() * 2);
@@ -136,18 +210,18 @@
         const t = Math.min(1, (now - t0) / ms);
         if (t >= 1) { fin(); return; }
         const e = 1 - Math.pow(1 - t, 3);
-        const hop = Math.abs(Math.sin(t * Math.PI * 2.2)) * 22 * (1 - t);
+        const hop = Math.abs(Math.sin(t * Math.PI * 2.2)) * (seiten === 20 ? 30 : 22) * (1 - t);
         apply(mm(axisRot(axis, ang * (1 - e)), R1), hop);
         anim = requestAnimationFrame(step);
       };
       anim = requestAnimationFrame(step);
     };
-    return {el: d, rollTo};
+    return {el: d, rollTo, dispose: () => { cancelAnimationFrame(anim); if (gl) { gl.dispose(); gl = null; } }};
   };
 
-  let dlg = null;
+  let dlg = null, redraw = null;
   const open = () => {
-    if (dlg) { dlg.showModal(); return; }
+    if (dlg) { dlg.showModal(); loadGL(() => { if (redraw) redraw(); }); return; }
     const st = load();
     dlg = h('dialog', 'pt-dlg wf-dlg'); dlg.setAttribute('aria-labelledby', 'wf-t');
     const f = h('div', 'pt-form');
@@ -171,7 +245,8 @@
     const draw = () => {
       b6.setAttribute('aria-pressed', String(st.seiten === 6)); b20.setAttribute('aria-pressed', String(st.seiten === 20));
       cv.textContent = String(st.anzahl); minus.disabled = st.anzahl <= 1; plus.disabled = st.anzahl >= 6;
-      dice = Array.from({length: st.anzahl}, () => makeDie(st.seiten));
+      dice.forEach((x) => x.dispose());
+      dice = Array.from({length: st.anzahl}, () => makeDie(st.seiten, st.anzahl === 1));
       tray.classList.toggle('is-many', st.anzahl > 3);
       tray.replaceChildren(...dice.map((d) => d.el));
     };
@@ -202,6 +277,8 @@
     f.append(top, seg, cnt, tray, sum, go);
     dlg.append(f); document.body.append(dlg);
     draw(); dlg.showModal();
+    redraw = () => { if (!busy) { sum.textContent = ''; draw(); } };
+    loadGL(redraw);
   };
 
   const mount = () => {
@@ -213,5 +290,5 @@
     if (set) set.before(b); else top.append(b);
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
-  window.SpieleregalWuerfel = {open, roll, _icosa: icosa};
+  window.SpieleregalWuerfel = {open, roll, _icosa: icosa, _glCheck: glCheck, _gl: () => !!GL};
 })();

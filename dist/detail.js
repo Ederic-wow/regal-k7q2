@@ -4,6 +4,8 @@
    "+ Partie" und "Aussortieren" nutzen die vorhandenen Knöpfe der Module partien.js und abgaenge.js. */
 (() => {
   'use strict';
+  /* Direktlink schon beim Laden merken: das Dashboard setzt beim Start eigene Anker in die Adresse */
+  let startLink = /^#spiel=/.test(location.hash) ? location.hash : '';
 
   window.SpieleregalDetail = (ctx) => {
     const NS = 'http://www.w3.org/2000/svg';
@@ -17,6 +19,10 @@
     const rows = ctx.rows || [];
     const rowOf = (name) => rows.find((r) => r.spiel === name) || (ctx.allRows || []).find((r) => r.spiel === name) || null;
     const isOwner = () => Boolean(ctx.isOwner && ctx.isOwner());
+    /* Direktlink: …/#spiel=<kurzname>, Kurzname aus dem Spielnamen (klein, ohne Umlaute/Sonderzeichen) */
+    const slug = (s) => String(s).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    const linkOf = (name) => location.origin + location.pathname + '#spiel=' + slug(name);
 
     /* ---------- Spickzettel aus data.enc ---------- */
     const sz = ctx.sheets && Array.isArray(ctx.sheets.zettel) ? ctx.sheets : null;
@@ -174,6 +180,15 @@
       }
       const add = card && card.querySelector('.pt-card-add');
       if (add) { const b = h('button', 'sr-det-btn', '+ Partie'); b.type = 'button'; b.addEventListener('click', () => add.click()); main.append(b); }
+      /* Direktlink auf dieses Spiel (für QR-Sticker / Weitergeben); öffnet nach dem Entsperren gleich diese Ansicht */
+      const lk = h('button', 'sr-det-btn sr-det-link', 'Link zu diesem Spiel kopieren'); lk.type = 'button';
+      lk.addEventListener('click', () => {
+        const url = linkOf(name);
+        const ok = () => { lk.textContent = 'Link kopiert ✓'; setTimeout(() => { lk.textContent = 'Link zu diesem Spiel kopieren'; }, 2200); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(ok, () => { lk.textContent = url; });
+        else lk.textContent = url;
+      });
+      main.append(lk);
 
       /* Nur für den Besitzer */
       if (isOwner()) {
@@ -208,7 +223,18 @@
     const MOBIL = '@media (max-width: 760px) { body { padding: 0 !important; } .sheet { max-width: none !important; padding: 18px 16px 48px !important; }' +
       ' .two, .cards, .cards.trio, .rules3, .tips, .quotes, .act, .score { grid-template-columns: 1fr !important; display: grid !important; }' +
       ' .facts { grid-template-columns: 1fr 1fr !important; } .check, .later ul { columns: 1 !important; } .hero { flex-wrap: wrap; } .hero h1 { font-size: 24pt; }' +
-      ' table { font-size: 9pt; } .flow { flex-direction: column; } }';
+      ' table { font-size: 9pt; } .flow { flex-direction: column; } }' +
+      /* Arkham (Akten-Design aus festen A4-Seiten, Klasse .page gibt es nur dort): am Handy umbrechen statt die Druckseite zu zeigen */
+      '@media (max-width: 760px) { .page { width: auto !important; height: auto !important; overflow: visible !important; margin: 0 0 10px !important; padding: 30px 18px 40px !important; font-size: 10.6pt; }' +
+      ' .page .frame { inset: 7px; } .page .corner { width: 11mm; height: 11mm; } .page .corner.tl, .page .corner.tr { top: 5px; } .page .corner.bl, .page .corner.br { bottom: 5px; } .page .corner.tl, .page .corner.bl { left: 5px; } .page .corner.tr, .page .corner.br { right: 5px; }' +
+      ' .page .folio { bottom: 12px; } .page .title-wrap h1 { font-size: 24pt; letter-spacing: .08em; } .page .title-wrap .sub { font-size: 12.5pt; } .page .telegram { margin: 4mm 0 0; transform: none; }' +
+      ' .page .sec h2 { white-space: normal; font-size: 13.5pt; } .page .sec .rule { min-width: 8mm; }' +
+      ' .page .cover-grid, .page .ch2 .cols, .page .two, .page .cols2, .page .checkgrid, .page .kwgrid, .page .tokens, .page .notes, .page .phases { grid-template-columns: 1fr !important; }' +
+      ' .page .box-contents, .page .actions, .page .markers, .page .classes { grid-template-columns: 1fr 1fr !important; } .page .slots { grid-template-columns: repeat(3, 1fr) !important; }' +
+      ' .page .act { grid-template-columns: 7mm 1fr !important; } .page .facts { grid-template-columns: 24mm 1fr !important; }' +
+      ' .page .phases { gap: 9mm; margin-top: 6mm; } .page .phase::after, .page .loop { display: none !important; }' +
+      ' .page .tipswide ul, .page .sources { columns: 1 !important; } .page .nums, .page table.diff td.lv { white-space: normal; } .page table.diff td.lv { width: auto; }' +
+      ' .page [style*="grid-column"] { grid-column: 1 / -1 !important; } .page svg, .page img { max-width: 100%; } }';
     const openSheet = (name, info) => {
       const dark = isDark();
       let doc = info.html;
@@ -229,10 +255,23 @@
       bk.focus({preventScroll: true});
     };
 
+    /* Direktlink auswerten (nach dem Entsperren und bei Änderung des Links); Link danach aus der Adresszeile nehmen,
+       damit „Zurück“ ins Regal führt */
+    const fromHash = () => {
+      const m = (startLink || location.hash).match(/^#spiel=([^&]+)/); startLink = '';
+      if (!m) return;
+      const want = slug(decodeURIComponent(m[1]));
+      const r = (ctx.allRows || []).concat(rows).find((x) => slug(x.spiel) === want);
+      if (/^#spiel=/.test(location.hash)) history.replaceState(history.state, '', location.pathname + location.search);
+      if (r) open(r.spiel, null);
+    };
+    window.addEventListener('hashchange', fromHash);
+
     return {
       wrap: {'regal-karten': (orig) => (el) => { orig(el); decorate(el); }},
-      ready: () => decorate(document),
-      open: (name) => open(name, null)
+      ready: () => { decorate(document); setTimeout(fromHash, 0); },
+      open: (name) => open(name, null),
+      slug, linkOf
     };
   };
 })();
