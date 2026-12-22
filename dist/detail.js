@@ -130,6 +130,13 @@
       const src = card && (card.querySelector(':scope > .sr-box') || card.querySelector('.bg-cover'));
       if (src) { const c = src.cloneNode(true); c.removeAttribute('id'); hero.append(c); }
       else if (window.BGU && window.BGU.cover) hero.append(window.BGU.cover(r)); /* ohne eigene Kachel, z. B. Erweiterungen */
+      /* Kopie der Kachel: deren Bild ist evtl. noch nicht geladen (Karten unsichtbar hinter dem 3D-Regal), sonst blieben die Anfangsbuchstaben stehen */
+      const bild = hero.querySelector('img.bg-cover-img');
+      if (bild) {
+        const fertig = () => bild.parentNode.classList.add('is-loaded');
+        bild.loading = 'eager';
+        if (bild.complete && bild.naturalWidth) fertig(); else bild.addEventListener('load', fertig, {once: true});
+      }
       sc.append(hero);
 
       const main = h('div', 'sr-det-main');

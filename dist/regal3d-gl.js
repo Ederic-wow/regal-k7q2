@@ -87,6 +87,12 @@ export const create = (opt) => {
   const groessen = (cfg.groessen || []).map((x) => ({re: new RegExp(x.muster), s: x.s, t: x.t}));
   const teile = (n) => { const s = n.replace(/\s*\(.*?\)\s*/g, ' ').replace(/\s+/g, ' ').trim(), m = s.match(/^(.*?)(?::\s| [-–] )(.*)$/); return m ? [m[1], kurz ? m[2].replace(kurz, '') : m[2]] : [s, '']; };
   const serie = {};
+  /* Spielreihe: aus cfg.familien (z. B. auch Ableger mit anderem Anfang), sonst gleicher Namensanfang */
+  const familien = (cfg.familien || []).map((x) => ({re: new RegExp(x.muster), name: x.name}));
+  const ordne = (l) => {
+    const pre = (b) => teile(b.r.spiel)[0].replace(/^The /, ''), alle = l.map(pre).sort((a, b) => a.length - b.length);
+    for (const b of l) { const p = pre(b), f = familien.find((x) => x.re.test(b.r.spiel)); b.fam = f ? f.name : alle.find((a) => p === a || p.startsWith(a + ' ')); b.unter = f ? p : ''; }
+  };
   const titel = (n) => { const [a, s] = teile(n); return s && serie[a] > 2 ? [s, a] : [a, s]; };
   const schreib = (g, t, max, px, font, x, y) => {
     let s = px; g.font = font(s); const w = g.measureText(t).width; if (w > max) s *= max / w;
@@ -101,6 +107,10 @@ export const create = (opt) => {
       g.fillStyle = '#b98d5b'; g.fillRect(0, 0, w, h);
       for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(80,50,20,${rnd() * .09})`; g.fillRect(0, rnd() * h, w, 1 + rnd() * 2); }
       g.fillStyle = 'rgba(226,200,150,.75)'; g.fillRect(w * .36, 0, w * .28, h * .13); g.fillRect(w * .36, h * .87, w * .28, h * .13);
+    } else if (b.seite) { /* echte Schachtelseite aus dem Foto, nur eine feine Lichtkante dazu */
+      g.imageSmoothingQuality = 'high'; g.drawImage(b.seite, 0, 0, w, h);
+      const l = g.createLinearGradient(0, 0, w, 0); l.addColorStop(0, 'rgba(255,255,255,.18)'); l.addColorStop(.05, 'rgba(255,255,255,0)'); l.addColorStop(.94, 'rgba(0,0,0,0)'); l.addColorStop(1, 'rgba(0,0,0,.3)'); g.fillStyle = l; g.fillRect(0, 0, w, h);
+      return tex(c);
     } else {
       g.fillStyle = rgb(b.f); g.fillRect(0, 0, w, h);
       if (b.cv) { const [k, q] = mk(3, 10), C = b.cv.c; q.fillStyle = rgb(b.f); q.fillRect(0, 0, 3, 10); q.drawImage(C, 0, 0, C.width * .3, C.height, 0, 0, 3, 10); g.imageSmoothingQuality = 'high'; g.drawImage(k, .5, .5, 2, 9, 0, 0, w, h); g.fillStyle = rgb(b.f, .8, .5); g.fillRect(0, 0, w, h); }
@@ -138,10 +148,11 @@ export const create = (opt) => {
     const img = await lade(r.cover), e = (cfg.ecken || {})[r.spiel], b = {r, u: r.status === 'Unterwegs', cv: null, dz: 0, zz: 0, tint: 1, zt: 1, hop: 0};
     try { if (img) b.cv = e ? entzerrt(img, e) : coverCanvas(img); } catch (err) { b.cv = null; }
     if (b.cv) b.f = mittel(b.cv.c); else { const o = new THREE.Color().setHSL((hash(teile(r.spiel)[0]) % 360) / 360, .45, .3, THREE.SRGBColorSpace).getRGB({}, THREE.SRGBColorSpace); b.f = [o.r * 255, o.g * 255, o.b * 255]; }
+    b.seite = await lade((cfg.seiten || {})[r.spiel]);
     masse(b);
     const o = (m) => new THREE.MeshStandardMaterial({roughness: .62, envMapIntensity: .42, ...m}), sp = o({map: ruecken(b)}), fr = o({map: front(b)}), ka = o({color: b.u ? 0xa97f4f : new THREE.Color(rgb(b.f, .8))});
     b.mats = [sp, fr, ka]; b.kaCol = ka.color.clone(); b.m = new THREE.Mesh(geo, [ka, sp, ka, ka, fr, ka]); b.m.scale.set(b.w, b.h, b.t); b.m.castShadow = b.m.receiveShadow = true; b.m.userData.b = b;
-    b.foto = Boolean(b.cv && b.cv.foto); b.bild = Boolean(b.cv); b.cv = null; /* Zwischenbild wieder freigeben */
+    b.foto = Boolean(b.cv && b.cv.foto); b.bild = Boolean(b.cv); b.echt = Boolean(b.seite); b.cv = b.seite = null; /* Zwischenbild wieder freigeben */
     b.home = new THREE.Vector3(); b.hq = new THREE.Quaternion();
     renderer.initTexture(sp.map); renderer.initTexture(fr.map);
     return b;
@@ -169,27 +180,54 @@ export const create = (opt) => {
   };
   const Y1 = new THREE.Vector3(0, 1, 0), Z1 = new THREE.Vector3(0, 0, 1), q0 = new THREE.Quaternion();
   const vorne = (b, x, boden) => { b.home.set(x, boden + b.h / 2 * Math.cos(.09) + b.t / 2 * Math.sin(.09), -6 - b.t / 2); b.hq.setFromEuler(new THREE.Euler(-.09, 0, 0)); };
+  /* Fächer einteilen: alphabetisch nach Spielreihe, jede Reihe bleibt zusammen. Passt eine Reihe in ein Fach, wird sie nie geteilt;
+     eine größere bekommt mehrere Fächer nebeneinander (dafür rücken notfalls die nächsten Spiele davor). Ist in einem Fach Luft,
+     zeigt eine Schachtel ihr Cover, ohne ihren Platz in der Reihenfolge zu verlassen. */
+  const einteilen = (cols, platz) => {
+    const breit = (l) => l.reduce((n, b) => n + b.t + .15, 0), mehr = (b) => b.w + 1.45 - b.t, kann = (b) => b.bild && !b.u && !b.foto;
+    const zeigbar = (l) => { const luft = platz - breit(l); return l.filter((b) => kann(b) && mehr(b) <= luft); };
+    const gruppen = []; for (const b of boxes) { b.vorn = false; const g = gruppen[gruppen.length - 1]; if (g && g[0].fam === b.fam) g.push(b); else gruppen.push([b]); }
+    const faecher = []; let cur = [];
+    const ab = () => { if (cur.length) faecher.push(cur); cur = []; };
+    const klein = (g) => breit(g) <= platz;
+    const rein = (g) => {
+      const neu = cur.concat(g), nr = faecher.length, zeigen = (Math.floor(nr / cols) + nr % cols) % 2 === 0;
+      if (cur.length && (breit(neu) > platz || (zeigen && zeigbar(cur).length && !zeigbar(neu).length))) { ab(); cur = g.slice(); } else cur = neu;
+    };
+    while (gruppen.length) {
+      const g = gruppen[0];
+      if (klein(g)) { rein(gruppen.shift()); continue; }
+      const teil = (n) => { const l = [], soll = breit(g) / n; let r = [], summe = 0; for (const b of g) { const w = b.t + .15; if (r.length && (breit(r) + w > platz || (l.length < n - 1 && summe + w / 2 > soll * (l.length + 1)))) { l.push(r); r = []; } r.push(b); summe += w; } l.push(r); return l; };
+      let n = Math.ceil(breit(g) / platz), l = teil(n); while (l.length > n || l.some((r) => breit(r) > platz)) l = teil(++n);
+      /* Reihe würde umbrechen: erst die Zeile mit den nächsten kleinen Spielen auffüllen */
+      const spalte = () => (faecher.length + (cur.length ? 1 : 0)) % cols;
+      if (n <= cols && spalte() && spalte() + n > cols) { const j = gruppen.findIndex((x, i) => i && klein(x)); if (j > 0) { rein(gruppen.splice(j, 1)[0]); continue; } }
+      /* angefangenes Fach davor nicht halb leer stehen lassen */
+      if (cur.length && breit(cur) < platz * .6) { const j = gruppen.findIndex((x, i) => i && i < 5 && klein(x) && breit(cur) + breit(x) <= platz); if (j > 0) { cur = cur.concat(gruppen.splice(j, 1)[0]); continue; } }
+      gruppen.shift(); ab(); faecher.push(...l);
+    }
+    ab();
+    for (const f of faecher) { const v = zeigbar(f).sort((a, b) => (Number(b.r.bgg) || 0) - (Number(a.r.bgg) || 0))[0]; if (v) v.vorn = true; }
+    return faecher;
+  };
   const baue = () => {
     const breite = wrap.clientWidth; if (!breite || !boxes.length) return;
     saat = 99;
     moebel.traverse((o) => { if (o.isMesh && o.geometry !== meepleGeo && o.geometry !== wGeo) o.geometry.dispose(); }); scene.remove(moebel); moebel = new THREE.Group(); scene.add(moebel);
     const cols = Math.max(1, Math.round(breite / 9.6 / 42)), cw = 40.5, inner = cols * cw + (cols - 1) * BR, aus = inner + 2 * BR; k = (aus + .4) / breite;
-    const rest = boxes.slice(); let fach = 0, dn = 0;
-    while (rest.length) {
-      const row = Math.floor(fach / cols), col = fach % cols, x0 = -inner / 2 + col * (cw + BR), boden = -row * (REIHE + BR) - BR - REIHE; let frei = cw - 1.2, vorn = null;
-      if ((row + col) % 2 === 0) { vorn = rest.slice(0, 5).filter((b) => b.bild && !b.u && !b.foto && b.w < frei - 4).sort((a, b) => (Number(b.r.bgg) || 0) - (Number(a.r.bgg) || 0))[0] || null; if (vorn) { rest.splice(rest.indexOf(vorn), 1); frei -= vorn.w + 1.6; } }
-      const steh = []; while (rest.length && rest[0].t + .15 <= frei) { const b = rest.shift(); steh.push(b); frei -= b.t + .15; }
-      const rechts = (row + (col >> 1)) % 2 === 1; let x = x0 + .6;
-      if (vorn && !rechts) { vorne(vorn, x + vorn.w / 2, boden); x += vorn.w + 1.6; }
-      steh.forEach((b, i) => {
-        let w = 0; const v = steh[i - 1];
-        if (i === steh.length - 1 && v && frei > 1.6) { const hm = Math.min(v.h, b.h); w = Math.min(.17, Math.atan(Math.min(frei - .4, 4) / hm)); x += hm * Math.tan(w); frei -= hm * Math.tan(w); }
+    const plan = einteilen(cols, cw - 1.2); let dn = 0; const fach = plan.length;
+    plan.forEach((inhalt, nr) => {
+      const row = Math.floor(nr / cols), col = nr % cols, x0 = -inner / 2 + col * (cw + BR), boden = -row * (REIHE + BR) - BR - REIHE;
+      let x = x0 + .6, frei = cw - 1.2 - inhalt.reduce((n, b) => n + (b.vorn ? b.w + 1.6 : b.t + .15), 0);
+      inhalt.forEach((b, i) => {
+        b.fach = nr; b.reihe = row;
+        if (b.vorn) { vorne(b, x + .4 + b.w / 2, boden); x += b.w + 1.6; return; }
+        let w = 0; const v = inhalt[i - 1];
+        if (i === inhalt.length - 1 && v && !v.vorn && frei > 1.6) { const hm = Math.min(v.h, b.h); w = Math.min(.17, Math.atan(Math.min(frei - .4, 4) / hm)); x += hm * Math.tan(w); frei -= hm * Math.tan(w); }
         b.home.set(x + b.t / 2 * Math.cos(w) - b.h / 2 * Math.sin(w), boden + b.t / 2 * Math.sin(w) + b.h / 2 * Math.cos(w), -1.2 - rnd() * 1.3 - b.w / 2); b.hq.setFromAxisAngle(Z1, w).multiply(q0.setFromAxisAngle(Y1, Math.PI / 2)); x += b.t + .15;
       });
-      if (vorn && rechts) vorne(vorn, x0 + cw - .6 - vorn.w / 2, boden);
-      const platz = (vorn && rechts ? x0 + cw - 1.8 - vorn.w : x0 + cw - .6) - x; if (platz > 5.4) { const m = deko(dn++, platz); m.position.x = x + Math.min(platz / 2, 6); m.position.y += boden; m.position.z = -7; moebel.add(m); }
-      fach++;
-    }
+      const platz = x0 + cw - .6 - x; if (platz > 5.4) { const m = deko(dn++, platz); m.position.x = x + Math.min(platz / 2, 6); m.position.y += boden; m.position.z = -7; moebel.add(m); }
+    });
     const reihen = Math.ceil(fach / cols), hoch = reihen * (REIHE + BR) + BR;
     for (let r = 0; r <= reihen; r++) { const y = -r * (REIHE + BR) - BR / 2; brett(aus, BR, TIEF, 0, y, -TIEF / 2, holz); if (r < reihen) { const p = new THREE.Mesh(new THREE.PlaneGeometry(inner, REIHE * .95), led); p.position.set(0, y - BR / 2 - REIHE * .475, -TIEF + .15); moebel.add(p); } }
     for (let c = 0; c <= cols; c++) { const mitte = c && c < cols; brett(BR, hoch, TIEF - (mitte ? .6 : -.1), c === 0 ? -aus / 2 + BR / 2 : c === cols ? aus / 2 - BR / 2 : -inner / 2 + c * (cw + BR) - BR / 2, -hoch / 2, -TIEF / 2 - (mitte ? .3 : -.05), holz); }
@@ -275,8 +313,9 @@ export const create = (opt) => {
       for (const [n, b] of bekannt) if (!soll.has(n)) { kisten.remove(b.m); b.mats.forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); }); bekannt.delete(n); }
       let t = performance.now();
       for (const r of rows) { if (bekannt.has(key(r))) continue; const b = await neueKiste(r); bekannt.set(key(r), b); kisten.add(b.m); if (performance.now() - t > 24) { await pause(0); t = performance.now(); } }
-      const s = (b) => teile(b.r.spiel)[0].replace(/^The /, ''), e = (b) => (b.r.art === 'Erweiterung' ? 1 : 0);
-      boxes = rows.map((r) => bekannt.get(key(r))).sort((a, b) => s(a).localeCompare(s(b), 'de') || e(a) - e(b) || a.r.spiel.localeCompare(b.r.spiel, 'de'));
+      ordne(rows.map((r) => bekannt.get(key(r))));
+      const e = (b) => (b.r.art === 'Erweiterung' ? 1 : 0);
+      boxes = rows.map((r) => bekannt.get(key(r))).sort((a, b) => a.fam.localeCompare(b.fam, 'de', {numeric: true}) || a.unter.localeCompare(b.unter, 'de') || e(a) - e(b) || a.r.spiel.localeCompare(b.r.spiel, 'de'));
       baue(); lw = wrap.clientWidth; lh = stage.clientHeight;
     },
     /* passt: Menge der Namen, die zum Filter passen; null = kein Filter */
@@ -292,7 +331,7 @@ export const create = (opt) => {
     licht, baue,
     /* Für Tests: Lage einer Schachtel im Fenster, Anzahl, Zustand */
     _wo(name) { const b = boxes.find((x) => x.r.spiel === name); if (!b) return null; const v = b.home.clone(); v.z += b.w / 2; v.project(cam); const r = canvas.getBoundingClientRect(); return {x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height, seite: scrollY + wrap.getBoundingClientRect().top - b.home.y / k}; },
-    _info: () => ({n: boxes.length, offen: Boolean(akt), dunkel: boxes.filter((b) => b.zt < 1).length, aktiv, lauf, namen: boxes.map((b) => b.r.spiel)})
+    _info: () => ({n: boxes.length, offen: Boolean(akt), dunkel: boxes.filter((b) => b.zt < 1).length, aktiv, lauf, namen: boxes.map((b) => b.r.spiel), plaetze: boxes.map((b) => ({n: b.r.spiel, fam: b.fam, fach: b.fach, reihe: b.reihe, vorn: b.vorn, echt: b.echt}))})
   };
   licht();
   return api;

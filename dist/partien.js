@@ -49,7 +49,10 @@
       return map;
     };
     const allMap = () => { const m = new Map(S.site); merge(m, Array.from(S.known.values())); return m; };
-    const plays = () => Array.from(allMap().values()).filter((p) => !p.geloescht)
+    /* Umbenannte Spiele: Feld "frueher" in der Sammlung; alte Partien zählen unter dem neuen Namen */
+    const neuerName = new Map(); (ctx.allRows || ctx.rows).forEach((r) => (r.frueher || []).forEach((a) => neuerName.set(a, r.spiel)));
+    const umbenannt = (p) => (neuerName.has(p.spiel) ? Object.assign({}, p, {spiel: neuerName.get(p.spiel)}) : p);
+    const plays = () => Array.from(allMap().values()).filter((p) => !p.geloescht).map(umbenannt)
       .sort((a, b) => String(b.datum).localeCompare(String(a.datum)) || String(b.erstellt || '').localeCompare(String(a.erstellt || '')));
     const isOwner = () => Boolean(S.token);
     const pendingCount = () => S.pending.size;
