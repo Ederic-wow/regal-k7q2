@@ -84,7 +84,7 @@ export const create = (opt) => {
 
   /* ---------- Titel und Größen ---------- */
   const kurz = cfg.kuerzen ? new RegExp(cfg.kuerzen) : null;
-  const groessen = (cfg.groessen || []).map((x) => ({re: new RegExp(x.muster), s: x.s, t: x.t}));
+  const groessen = (cfg.groessen || []).map((x) => ({re: new RegExp(x.muster), s: x.s, t: x.t, h: x.h, b: x.b, dreh: x.dreh}));
   const teile = (n) => { const s = n.replace(/\s*\(.*?\)\s*/g, ' ').replace(/\s+/g, ' ').trim(), m = s.match(/^(.*?)(?::\s| [-–] )(.*)$/); return m ? [m[1], kurz ? m[2].replace(kurz, '') : m[2]] : [s, '']; };
   const serie = {};
   /* Spielreihe: aus cfg.familien (z. B. auch Ableger mit anderem Anfang), sonst gleicher Namensanfang */
@@ -101,8 +101,10 @@ export const create = (opt) => {
   };
   const SERIF = (p) => '700 ' + p + 'px Georgia, "Noto Serif", serif', SANS = (p) => '600 ' + p + 'px "Segoe UI", system-ui, sans-serif';
   const DR = 22, DV = 14; /* Texturpunkte je cm: Rücken, Vorderseite */
+  /* dreh: Querformat-Schachtel, die im Regal hochkant steht; nach vorn zeigt dann ihre lange Oberseite */
+  const sh = (b) => (b.dreh ? b.w : b.h), st = (b) => (b.dreh ? b.h : b.w);
   const ruecken = (b) => {
-    const w = b.t * DR, h = b.h * DR, [c, g] = mk(w, h), [a, s] = titel(b.r.spiel);
+    const w = b.t * DR, h = sh(b) * DR, [c, g] = mk(w, h), [a, s] = titel(b.r.spiel);
     if (b.u) { /* Versandkarton */
       g.fillStyle = '#b98d5b'; g.fillRect(0, 0, w, h);
       for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(80,50,20,${rnd() * .09})`; g.fillRect(0, rnd() * h, w, 1 + rnd() * 2); }
@@ -110,7 +112,7 @@ export const create = (opt) => {
     } else if (b.seite) { /* echte Schachtelseite aus dem Foto, nur eine feine Lichtkante dazu */
       g.imageSmoothingQuality = 'high'; g.drawImage(b.seite, 0, 0, w, h);
       const l = g.createLinearGradient(0, 0, w, 0); l.addColorStop(0, 'rgba(255,255,255,.18)'); l.addColorStop(.05, 'rgba(255,255,255,0)'); l.addColorStop(.94, 'rgba(0,0,0,0)'); l.addColorStop(1, 'rgba(0,0,0,.3)'); g.fillStyle = l; g.fillRect(0, 0, w, h);
-      return tex(c);
+      return tex(liegend(b, c));
     } else {
       g.fillStyle = rgb(b.f); g.fillRect(0, 0, w, h);
       if (b.cv) { const [k, q] = mk(3, 10), C = b.cv.c; q.fillStyle = rgb(b.f); q.fillRect(0, 0, 3, 10); q.drawImage(C, 0, 0, C.width * .3, C.height, 0, 0, 3, 10); g.imageSmoothingQuality = 'high'; g.drawImage(k, .5, .5, 2, 9, 0, 0, w, h); g.fillStyle = rgb(b.f, .8, .5); g.fillRect(0, 0, w, h); }
@@ -122,8 +124,9 @@ export const create = (opt) => {
     if (!b.u) { g.shadowColor = 'rgba(0,0,0,.65)'; g.shadowBlur = 7; }
     const x = -h / 2 + h * (b.u ? .16 : .06), mx = h * (b.u ? .68 : .88), sub = b.u ? 'unterwegs' : s;
     if (sub) { schreib(g, a, mx, w * .4, SERIF, x, -w * .13); schreib(g, sub, mx, w * .22, SANS, x, w * .25); } else schreib(g, a, mx, w * .46, SERIF, x, 0);
-    return tex(c);
+    return tex(liegend(b, c));
   };
+  const liegend = (b, c) => { if (!b.dreh) return c; const [k, q] = mk(c.height, c.width); q.setTransform(0, 1, -1, 0, c.height, 0); q.drawImage(c, 0, 0); return k; };
   const front = (b) => {
     const w = b.w * DV, h = b.h * DV, [c, g] = mk(w, h), [a, s] = teile(b.r.spiel), l = g.createLinearGradient(0, 0, w, h);
     l.addColorStop(0, rgb(b.f, 1.25)); l.addColorStop(1, rgb(b.f, .6)); g.fillStyle = l; g.fillRect(0, 0, w, h);
@@ -138,6 +141,8 @@ export const create = (opt) => {
     let S = x ? x.s : gw >= 2.8 || Number(r.dauer) >= 100 ? 29.5 : 25.5; if (exp) S = Math.min(S, 26);
     const v = b.cv && !b.cv.foto ? clamp(b.cv.c.width / b.cv.c.height, .66, 1.35) : 1;
     b.w = v >= 1 ? S : S * v; b.h = v >= 1 ? S / v : S; b.t = x && x.t ? x.t : clamp(3.4 + gw * 1.15, 4.6, 8.4) * (exp ? .78 : 1);
+    if (x && x.h) { b.h = x.h; b.w = x.b; b.t = x.t; b.dreh = Boolean(x.dreh); return; } /* echte Schachtelmaße */
+    if (b.seite && !b.u) b.t = clamp(b.h * b.seite.width / b.seite.height, 2.2, 15); /* echte Seite: Dicke aus dem Foto */
   };
 
   /* ---------- Schachteln ---------- */
@@ -151,7 +156,7 @@ export const create = (opt) => {
     b.seite = await lade((cfg.seiten || {})[r.spiel]);
     masse(b);
     const o = (m) => new THREE.MeshStandardMaterial({roughness: .62, envMapIntensity: .42, ...m}), sp = o({map: ruecken(b)}), fr = o({map: front(b)}), ka = o({color: b.u ? 0xa97f4f : new THREE.Color(rgb(b.f, .8))});
-    b.mats = [sp, fr, ka]; b.kaCol = ka.color.clone(); b.m = new THREE.Mesh(geo, [ka, sp, ka, ka, fr, ka]); b.m.scale.set(b.w, b.h, b.t); b.m.castShadow = b.m.receiveShadow = true; b.m.userData.b = b;
+    b.mats = [sp, fr, ka]; b.kaCol = ka.color.clone(); b.m = new THREE.Mesh(geo, b.dreh ? [ka, ka, sp, ka, fr, ka] : [ka, sp, ka, ka, fr, ka]); b.m.scale.set(b.w, b.h, b.t); b.m.castShadow = b.m.receiveShadow = true; b.m.userData.b = b;
     b.foto = Boolean(b.cv && b.cv.foto); b.bild = Boolean(b.cv); b.echt = Boolean(b.seite); b.cv = b.seite = null; /* Zwischenbild wieder freigeben */
     b.home = new THREE.Vector3(); b.hq = new THREE.Quaternion();
     renderer.initTexture(sp.map); renderer.initTexture(fr.map);
@@ -171,7 +176,7 @@ export const create = (opt) => {
   };
 
   /* ---------- Regal aufbauen ---------- */
-  const REIHE = 34.5, BR = 1.9, TIEF = 33;
+  const BR = 1.9, TIEF = 36;
   let moebel = new THREE.Group(), k = .1, dist = 200, W = 0, H = 0; scene.add(moebel);
   const brett = (w, h, d, x, y, z, mat) => {
     const g = new THREE.BoxGeometry(w, h, d), u = g.attributes.uv, p = g.attributes.position, n = g.attributes.normal, o = rnd();
@@ -215,21 +220,23 @@ export const create = (opt) => {
     saat = 99;
     moebel.traverse((o) => { if (o.isMesh && o.geometry !== meepleGeo && o.geometry !== wGeo) o.geometry.dispose(); }); scene.remove(moebel); moebel = new THREE.Group(); scene.add(moebel);
     const cols = Math.max(1, Math.round(breite / 9.6 / 42)), cw = 40.5, inner = cols * cw + (cols - 1) * BR, aus = inner + 2 * BR; k = (aus + .4) / breite;
-    const plan = einteilen(cols, cw - 1.2); let dn = 0; const fach = plan.length;
+    const plan = einteilen(cols, cw - 1.2); let dn = 0; const fach = plan.length, reihen = Math.ceil(fach / cols);
+    /* jede Reihe so hoch wie ihre größte Schachtel; oben[r] = Oberkante des Fachs, oben[reihen] = Unterkante des Möbels */
+    const rh = [], oben = [-BR]; for (let r = 0; r < reihen; r++) { rh[r] = Math.max(29, ...plan.slice(r * cols, (r + 1) * cols).flat().map((b) => (b.vorn ? b.h : sh(b)) + 4.5)); oben.push(oben[r] - rh[r] - BR); }
     plan.forEach((inhalt, nr) => {
-      const row = Math.floor(nr / cols), col = nr % cols, x0 = -inner / 2 + col * (cw + BR), boden = -row * (REIHE + BR) - BR - REIHE;
+      const row = Math.floor(nr / cols), col = nr % cols, x0 = -inner / 2 + col * (cw + BR), boden = oben[row] - rh[row];
       let x = x0 + .6, frei = cw - 1.2 - inhalt.reduce((n, b) => n + (b.vorn ? b.w + 1.6 : b.t + .15), 0);
       inhalt.forEach((b, i) => {
         b.fach = nr; b.reihe = row;
         if (b.vorn) { vorne(b, x + .4 + b.w / 2, boden); x += b.w + 1.6; return; }
         let w = 0; const v = inhalt[i - 1];
-        if (i === inhalt.length - 1 && v && !v.vorn && frei > 1.6) { const hm = Math.min(v.h, b.h); w = Math.min(.17, Math.atan(Math.min(frei - .4, 4) / hm)); x += hm * Math.tan(w); frei -= hm * Math.tan(w); }
-        b.home.set(x + b.t / 2 * Math.cos(w) - b.h / 2 * Math.sin(w), boden + b.t / 2 * Math.sin(w) + b.h / 2 * Math.cos(w), -1.2 - rnd() * 1.3 - b.w / 2); b.hq.setFromAxisAngle(Z1, w).multiply(q0.setFromAxisAngle(Y1, Math.PI / 2)); x += b.t + .15;
+        if (i === inhalt.length - 1 && v && !v.vorn && frei > 1.6) { const hm = Math.min(sh(v), sh(b)); w = Math.min(.17, Math.atan(Math.min(frei - .4, 4) / hm)); x += hm * Math.tan(w); frei -= hm * Math.tan(w); }
+        b.home.set(x + b.t / 2 * Math.cos(w) - sh(b) / 2 * Math.sin(w), boden + b.t / 2 * Math.sin(w) + sh(b) / 2 * Math.cos(w), -1.2 - rnd() * 1.3 - st(b) / 2); b.hq.setFromAxisAngle(Z1, w).multiply(q0.setFromAxisAngle(Y1, Math.PI / 2)); if (b.dreh) b.hq.multiply(q0.setFromAxisAngle(Z1, Math.PI / 2)); x += b.t + .15;
       });
       const platz = x0 + cw - .6 - x; if (platz > 5.4) { const m = deko(dn++, platz); m.position.x = x + Math.min(platz / 2, 6); m.position.y += boden; m.position.z = -7; moebel.add(m); }
     });
-    const reihen = Math.ceil(fach / cols), hoch = reihen * (REIHE + BR) + BR;
-    for (let r = 0; r <= reihen; r++) { const y = -r * (REIHE + BR) - BR / 2; brett(aus, BR, TIEF, 0, y, -TIEF / 2, holz); if (r < reihen) { const p = new THREE.Mesh(new THREE.PlaneGeometry(inner, REIHE * .95), led); p.position.set(0, y - BR / 2 - REIHE * .475, -TIEF + .15); moebel.add(p); } }
+    const hoch = -oben[reihen];
+    for (let r = 0; r <= reihen; r++) { const y = oben[r] + BR / 2; brett(aus, BR, TIEF, 0, y, -TIEF / 2, holz); if (r < reihen) { const p = new THREE.Mesh(new THREE.PlaneGeometry(inner, rh[r] * .95), led); p.position.set(0, y - BR / 2 - rh[r] * .475, -TIEF + .15); moebel.add(p); } }
     for (let c = 0; c <= cols; c++) { const mitte = c && c < cols; brett(BR, hoch, TIEF - (mitte ? .6 : -.1), c === 0 ? -aus / 2 + BR / 2 : c === cols ? aus / 2 - BR / 2 : -inner / 2 + c * (cw + BR) - BR / 2, -hoch / 2, -TIEF / 2 - (mitte ? .3 : -.05), holz); }
     brett(aus, hoch, .6, 0, -hoch / 2, -TIEF - .3, rueck);
     sun.target.position.set(0, -hoch / 2, -12); sun.position.copy(sun.target.position).addScaledVector(new THREE.Vector3(-.3, .5, 1).normalize(), 260);
@@ -278,7 +285,7 @@ export const create = (opt) => {
     }
     if (akt) {
       const a = akt, b = a.b, v = a.p; a.p = clamp(a.p + a.dir * dt / (a.dir > 0 ? .8 : .65)); if (v !== a.p) neu(true);
-      const s = eo(clamp(a.p / .45)), m = eio(clamp((a.p - .2) / .8)); A.copy(b.m.position); A.z += s * (b.w * .8 + 4); b.m.position.copy(A).lerp(a.z.p, m); Q.copy(b.m.quaternion); b.m.quaternion.slerpQuaternions(Q, a.z.q, m); schleier.material.opacity = .62 * m;
+      const s = eo(clamp(a.p / .45)), m = eio(clamp((a.p - .2) / .8)); A.copy(b.m.position); A.z += s * (st(b) * .8 + 4); b.m.position.copy(A).lerp(a.z.p, m); Q.copy(b.m.quaternion); b.m.quaternion.slerpQuaternions(Q, a.z.q, m); schleier.material.opacity = .62 * m;
       if (a.dir > 0 && a.p === 1 && !a.offen) { a.offen = true; opt.onPick(b.r.spiel, zu); }
       if (a.dir < 0 && a.p === 0) { akt = null; schleier.visible = false; neu(true); }
     }
@@ -331,7 +338,7 @@ export const create = (opt) => {
     licht, baue,
     /* Für Tests: Lage einer Schachtel im Fenster, Anzahl, Zustand */
     _wo(name) { const b = boxes.find((x) => x.r.spiel === name); if (!b) return null; const v = b.home.clone(); v.z += b.w / 2; v.project(cam); const r = canvas.getBoundingClientRect(); return {x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height, seite: scrollY + wrap.getBoundingClientRect().top - b.home.y / k}; },
-    _info: () => ({n: boxes.length, offen: Boolean(akt), dunkel: boxes.filter((b) => b.zt < 1).length, aktiv, lauf, namen: boxes.map((b) => b.r.spiel), plaetze: boxes.map((b) => ({n: b.r.spiel, fam: b.fam, fach: b.fach, reihe: b.reihe, vorn: b.vorn, echt: b.echt}))})
+    _info: () => ({n: boxes.length, offen: Boolean(akt), dunkel: boxes.filter((b) => b.zt < 1).length, aktiv, lauf, namen: boxes.map((b) => b.r.spiel), plaetze: boxes.map((b) => ({n: b.r.spiel, fam: b.fam, fach: b.fach, reihe: b.reihe, vorn: b.vorn, echt: b.echt, h: b.h, b: b.w, t: b.t}))})
   };
   licht();
   return api;
