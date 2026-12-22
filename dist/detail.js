@@ -129,6 +129,7 @@
       const hero = h('div', 'sr-det-hero');
       const src = card && (card.querySelector(':scope > .sr-box') || card.querySelector('.bg-cover'));
       if (src) { const c = src.cloneNode(true); c.removeAttribute('id'); hero.append(c); }
+      else if (window.BGU && window.BGU.cover) hero.append(window.BGU.cover(r)); /* ohne eigene Kachel, z. B. Erweiterungen */
       sc.append(hero);
 
       const main = h('div', 'sr-det-main');
@@ -207,13 +208,13 @@
       el.replaceChildren(sc);
       sc.scrollTop = keep;
     };
-    const open = (name, card) => {
+    const open = (name, card, nach) => { /* nach: läuft nach dem Schließen (3D-Regal stellt die Schachtel zurück) */
       if (!name) return;
       const el = h('div', 'sr-det');
       el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', name);
       current = {name, card, el};
       render();
-      pushLayer(el, () => { current = null; if (card && card.isConnected) card.focus({preventScroll: true}); });
+      pushLayer(el, () => { current = null; if (card && card.isConnected) card.focus({preventScroll: true}); if (nach) nach(); });
       const b = el.querySelector('.sr-det-back'); if (b) b.focus({preventScroll: true});
     };
     /* Partie eingetragen, Token geändert usw.: offene Detailansicht neu zeichnen */
@@ -270,7 +271,7 @@
     return {
       wrap: {'regal-karten': (orig) => (el) => { orig(el); decorate(el); }},
       ready: () => { decorate(document); setTimeout(fromHash, 0); },
-      open: (name) => open(name, null),
+      open: (name, nach) => open(name, null, nach),
       slug, linkOf
     };
   };

@@ -1002,3 +1002,43 @@ html.sr-det-open, html.sr-det-open body { overflow: hidden; }
 /* WebGL-Glaswürfel (wuerfel-gl.js): Leinwand füllt den Würfel-Kasten; CSS-Effekte (Aufprall, Leuchten, Funken) wirken weiter */
 .wf-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .wf-die.is-gl.is-min .wf-gl { filter: saturate(.55) brightness(.78); }
+
+/* ============ 3D-Regal (regal3d.js) + kompakte Startseite (22.12.2026; Vorversion: src\app.vor-regal3d.css) ============ */
+.r3 { min-width: 0; }
+.r3-wrap { position: relative; min-height: 420px; }
+.r3-stage { position: sticky; top: 0; height: 100vh; max-height: 100%; }
+.r3-c { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity .5s ease; touch-action: pan-y pinch-zoom; }
+.r3-wrap.is-da .r3-c { opacity: 1; }
+.r3-note { position: absolute; inset: 120px 0 auto; margin: 0; text-align: center; font-family: var(--font-anthropic-serif); font-size: 17px; color: var(--color-fg-muted); }
+.r3-note[hidden] { display: none; }
+#dash-root .r3-filter, body:not(.r3-an) #dash-root .r3-zufall { display: none; }
+@media screen {
+  body.r3-an #regal-kartenansicht, body.r3-an #regalbrett { display: none !important; }
+  body.r3-an #dash-root #regal-filter [data-toggle="erw"], body.r3-an #dash-root #regal-filter label:has(#regal-sort) { display: none; }
+}
+@media print { .r3 { display: none; } }
+@media (prefers-reduced-motion: reduce) { .r3-c { transition: none; } }
+
+/* Kopf der Startseite in Stil A: Papier statt Punktmuster und Verläufen */
+#dash-root .bg-hero { background: none; border: 0; border-top: 1px solid var(--color-fg); border-bottom: 1px solid var(--color-border-line); border-radius: 0; padding-left: 0; padding-right: 0; }
+@media (max-width: 720px) {
+  #dash-root .bg-hero { padding: 12px 0 10px; gap: 10px; border-radius: 0; }
+  #dash-root .bg-hero .bg-eyebrow, #dash-root .bg-hero .bg-lede { display: none; }
+  #dash-root .bg-title { font-size: 1.6rem; }
+  #dash-root .bg-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  #dash-root .bg-tile { padding: 6px 2px 6px 7px; min-width: 0; }
+  #dash-root .bg-tile-num { font-size: 1.35rem; }
+  #dash-root .bg-tile-label { font-size: 10px; letter-spacing: -.01em; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #dash-root .bg-tile .bg-spines, #dash-root .bg-tile-go { display: none; }
+  /* Filter einklappbar */
+  #dash-root .r3-filter { display: inline-flex; }
+  #dash-root .r3-filter.is-an::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--bg-c-own, #257de0); }
+  #dash-root #regal-filter:not(.is-auf) > .bg-tb-row:not(:first-child), #dash-root #regal-filter:not(.is-auf) > .bg-tb-row:first-child > .bg-chips { display: none; }
+  #dash-root #regal-filter > .bg-tb-row:first-child { gap: 8px; }
+  #dash-root #regal-filter .r3-filter, #dash-root #regal-filter .r3-zufall { padding: 0 11px; }
+  #dash-root #regal-filter .bg-viewtg { margin-left: auto; }
+  #dash-root #regal-filter .bg-viewtg button { padding: 6px 9px; }
+  #dash-root #regal-filter .bg-viewtg svg { display: none; }
+  /* Schmale Kacheln: Lastwagen ohne Wort, sonst liegt es unter der BGG-Wertung */
+  #dash-root #regal .bg-gcard .bg-cover.is-transit .bg-cover-tag { font-size: 0; gap: 0; }
+}

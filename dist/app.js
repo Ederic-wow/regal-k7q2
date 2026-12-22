@@ -249,7 +249,11 @@
     const heute = typeof window.SpieleregalHeute === 'function'
       ? window.SpieleregalHeute({rows, partien, goneNames: () => (abg ? abg.goneNames() : []), openDetail: det && det.open ? det.open : null})
       : null;
-    const mods = [partien, wert, abg, kachelMod(), det, heute].filter(Boolean);
+    /* 3D-Regal (regal3d.js): eigene Ansicht im Regal; Ecken und Größen der Schachteln kommen verschlüsselt aus data.enc */
+    const r3 = typeof window.SpieleregalRegal3D === 'function'
+      ? window.SpieleregalRegal3D({rows, cfg: payload.regal3d || null, openDetail: det && det.open ? det.open : null})
+      : null;
+    const mods = [partien, wert, abg, kachelMod(), det, heute, r3].filter(Boolean);
     const wraps = {};
     for (const m of mods) for (const [name, w] of Object.entries(m.wrap || {})) { const prev = wraps[name]; wraps[name] = prev ? (fn) => w(prev(fn)) : w; }
     const hooks = {
