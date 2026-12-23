@@ -1116,7 +1116,7 @@
       if (typeof window.SpieleregalBericht !== 'function') return;
       if (report) report.close();
       fab.hidden = true;
-      report = window.SpieleregalBericht({rows: ctx.rows, plays: plays(), preise: ctx.preise || null, autoPrint, onClose: () => { report = null; refresh(); }});
+      report = window.SpieleregalBericht({rows: ctx.rows, plays: plays(), preise: (isOwner() || window.srBerichtGeld) ? (ctx.preise || null) : null, autoPrint, onClose: () => { report = null; refresh(); }});
     };
 
     /* ---------- Einstellungen ---------- */

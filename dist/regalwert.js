@@ -65,7 +65,7 @@
       const p = paketOf.get(name);
       const e = einzeln[name];
       return {paket: p ? units.find((u) => u.kind === 'paket' && u.id === p.id) : null,
-        einzeln: e ? {betrag: Number(e.betrag) || 0, cur: String(e.waehrung || 'EUR').toUpperCase(), hinweis: e.hinweis || '', ca: Boolean(e.ca)} : null};
+        einzeln: e ? {betrag: Number(e.betrag) || 0, cur: String(e.waehrung || 'EUR').toUpperCase(), hinweis: e.hinweis || '', rechnung: e.rechnung || '', ca: Boolean(e.ca)} : null};
     };
     const missing = relevant.filter((r) => { const k = kaufOf(r.spiel); return !k.paket && !k.einzeln; });
     const top = own.filter((r) => priceOf(r.spiel) != null).sort((a, b) => priceOf(b.spiel) - priceOf(a.spiel)).slice(0, 5)
@@ -139,16 +139,39 @@
       return b;
     };
 
-    /* ---------- Bereich in der Statistik ---------- */
+    /* ---------- Eigener Reiter "Geld" neben der Statistik (nur Besitzer, d. h. Gerät mit Token) ---------- */
+    const syncTab = () => {
+      const on = owner();
+      document.body.classList.toggle('sr-geld', on);
+      const tab = document.getElementById('tab-geld');
+      if (!tab) return;
+      tab.hidden = !on;
+      if (!on && tab.getAttribute('aria-selected') === 'true') { const r = document.getElementById('tab-regal'); if (r) r.click(); }
+    };
     const inject = (frag) => {
-      const pane = frag.querySelector('#statistik');
-      if (!pane) return;
+      const stat = frag.querySelector('#statistik');
+      if (!stat) return;
+      const statTab = frag.querySelector('#tab-statistik');
+      if (statTab) {
+        const b = h('button', 'bg-tab'); Object.assign(b, {type: 'button', id: 'tab-geld', tabIndex: -1});
+        b.dataset.tab = 'geld';
+        b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'geld'); b.setAttribute('aria-selected', 'false');
+        const NS = 'http://www.w3.org/2000/svg';
+        const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'bg-i'); s.setAttribute('aria-hidden', 'true');
+        const p = document.createElementNS(NS, 'path'); p.setAttribute('d', 'M12 3v18M16.5 7.5C16 6 14.300 5.300 12 5.300c-2.600 0-4.500 1.200-4.500 3.200 0 4.500 9.300 2.300 9.300 7 0 2-2 3.200-4.800 3.200-2.600 0-4.400-.9-5-2.700');
+        s.append(p);
+        b.append(s, h('span', 'bg-tab-t', 'Geld'));
+        b.hidden = true;
+        statTab.after(b);
+      }
+      const pane = h('section', 'bg-pane'); pane.id = 'geld'; pane.hidden = true;
+      pane.setAttribute('role', 'tabpanel'); pane.setAttribute('aria-labelledby', 'tab-geld');
+      stat.after(pane);
       const box = h('section', 'rv'); box.id = 'regalwert';
       box.setAttribute('aria-labelledby', 'rv-title');
       const inner = h('div', 'rv-in'); inner.dataset.draw = 'regalwert';
       box.append(inner);
-      const kpis = pane.querySelector('#kennzahlen');
-      if (kpis) kpis.after(box); else pane.append(box);
+      pane.append(box);
     };
 
     const det = (title, open, onToggle, items, id) => {
@@ -163,6 +186,7 @@
 
     const draw = (el) => {
       el.replaceChildren();
+      if (!owner()) return; /* ohne Token gar nicht erst aufbauen */
       const c = C();
       const box = el.closest('.rv');
       if (!c.have) { if (box) box.hidden = true; return; }
@@ -288,6 +312,7 @@
           if (k.einzeln) a.append(h('span', 'rv-card-k', '(Anteil ' + money(k.einzeln.betrag, k.einzeln.cur, k.einzeln.ca) + ')'));
         } else if (k.einzeln) {
           a.append(h('span', 'rv-card-k', 'bezahlt '), h('span', 'rv-card-v', money(k.einzeln.betrag, k.einzeln.cur, k.einzeln.ca)));
+          if (k.einzeln.rechnung) a.append(h('span', 'rv-card-k', ' (' + k.einzeln.rechnung + ')'));
         } else {
           const m = h('span', 'rv-miss', '€?'); m.title = 'Kaufpreis fehlt noch';
           a.append(m, h('span', 'rv-card-k', 'Kaufpreis fehlt'));
@@ -302,7 +327,8 @@
     const wrap = {'regal-karten': (orig) => (el) => { orig(el); decorate(el); }};
     const ready = () => {
       window.dash.draw('regalwert', draw);
-      window.addEventListener('sr-refresh', () => { decorate(); window.dash.draw('regalwert'); });
+      syncTab();
+      window.addEventListener('sr-refresh', () => { syncTab(); decorate(); window.dash.draw('regalwert'); });
       decorate();
     };
     return {inject, wrap, ready};

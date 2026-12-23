@@ -16,6 +16,7 @@
       return s;
     };
     const ZETTEL = ['M4 1.5h5.5L12.5 4.5V14.5H4z', 'M6 7h4.5M6 9.5h4.5M6 12h3'];
+    const LUPE = ['M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 1 1 0-9', 'M10.4 10.4L14 14'];
     const rows = ctx.rows || [];
     const rowOf = (name) => rows.find((r) => r.spiel === name) || (ctx.allRows || []).find((r) => r.spiel === name) || null;
     const isOwner = () => Boolean(ctx.isOwner && ctx.isOwner());
@@ -30,7 +31,7 @@
     if (sz) {
       for (const z of sz.zettel) {
         const v = (re) => { const m = String(z.html || '').match(re); return m ? m[1].trim() : ''; };
-        const info = {datei: z.datei, html: String(z.html || ''),
+        const info = {datei: z.datei, html: String(z.html || ''), joker: Array.isArray(z.joker) && z.joker.length ? z.joker : null,
           dDark: v(/--decor-dark:([^;]*);/) || v(/--page-dark:([^;]*);/), dLight: v(/--decor-light:([^;]*);/) || v(/--page-light:([^;]*);/)};
         for (const s of z.spiele || []) sheetOf.set(s, info);
       }
@@ -157,7 +158,14 @@
         const b = h('button', 'sr-det-szbtn'); b.type = 'button';
         b.append(icon(ZETTEL), document.createTextNode('Guide'));
         b.addEventListener('click', () => openSheet(name, info));
-        main.append(b);
+        const kn = h('div', 'sr-det-knoepfe'); kn.append(b);
+        if (info.joker && window.SpieleregalJoker) {
+          const j = h('button', 'sr-det-szbtn sr-det-joker'); j.type = 'button';
+          j.append(icon(LUPE), document.createTextNode('Regel-Joker'));
+          j.addEventListener('click', () => openJoker(name, info));
+          kn.append(j);
+        }
+        main.append(kn);
       }
 
       /* Partien */
@@ -261,6 +269,18 @@
       el.append(bar, fr);
       pushLayer(el, null);
       bk.focus({preventScroll: true});
+    };
+
+    /* ---------- Regel-Joker (joker.js) ---------- */
+    const openJoker = (name, info) => {
+      const el = h('div', 'sr-sz sr-jo');
+      el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Regel-Joker ' + name);
+      const bar = h('div', 'sr-sz-bar'), bk = h('button', 'sr-det-back', '‹'); bk.type = 'button'; bk.setAttribute('aria-label', 'Zurück'); bk.addEventListener('click', back);
+      bar.append(bk, h('b', null, name), h('span', 'sr-sz-tag', 'Regel-Joker'));
+      const j = window.SpieleregalJoker.baue(info.joker, h);
+      el.append(bar, j.el);
+      pushLayer(el, null);
+      j.feld.focus({preventScroll: true});
     };
 
     /* Direktlink auswerten (nach dem Entsperren und bei Änderung des Links); Link danach aus der Adresszeile nehmen,
