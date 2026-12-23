@@ -225,7 +225,7 @@
         rows, DB,
         seal: (plain) => sealBytes(keys, file.salt, file.iter, plain),
         open: async (bytes) => { const f = parse(bytes); if (f.saltHex !== file.saltHex || f.iter !== file.iter) throw new WrongKey('Salz'); return openBytes(keys, f); },
-        WrongKey, BadFile, preise: payload.preise || null, allRows
+        WrongKey, BadFile, preise: payload.preise || null, allRows, wertung: payload.wertung || null, ich: payload.ich || '', rueckblick: Boolean(payload.rueckblick)
       })
       : null;
     /* Abgänge (abgaenge.js): verkaufte/verschenkte Spiele, eigene verschlüsselte Datei abgaenge.enc; nur der Besitzer sieht sie */

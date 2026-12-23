@@ -383,6 +383,13 @@
       bExp.append(svg('M12 4v11M7 10l5 5 5-5M5 20h14'), document.createTextNode('Exportieren'));
       bExp.setAttribute('aria-label', 'Partien exportieren');
       bExp.addEventListener('click', openExport);
+      const jahr = jahrVon();
+      if (jahr) {
+        const bJ = h('button', 'pt-btn is-ghost is-sm'); bJ.type = 'button'; bJ.id = 'pt-jahr';
+        bJ.append(svg(I.trophy), document.createTextNode('Rückblick ' + jahr));
+        bJ.addEventListener('click', () => openJahr(jahr));
+        tools.append(bJ);
+      }
       tools.append(bPdf, bExp);
       head.append(hl, tools);
       el.append(head, syncLine());
@@ -460,7 +467,7 @@
       const fv = card('Lieblingsspiele', 'Sterne (1–10) aus jeder Partie; groß der Durchschnitt, klein der Verlauf der einzelnen Partien.', 'pt-favbox');
       if (!st.favs.length) fv.append(emptyBox('Noch keine Bewertungen', 'Beim Eintragen gibt jeder Sterne für die Partie (am besten mit „Reihum eingeben“), dann entsteht hier je Person eine Rangliste.'));
       else {
-        if (!st.favs.some((x) => x.name === S.favPerson)) S.favPerson = (st.favs.find((x) => x.name === 'Ich') || st.favs[0]).name;
+        if (!st.favs.some((x) => x.name === S.favPerson)) S.favPerson = (st.favs.find((x) => x.name === (ctx.ich || 'Ich')) || st.favs[0]).name;
         const chips = h('div', 'pt-chipset pt-favwho');
         for (const x of st.favs) {
           const b = h('button', 'pt-chip', x.name); b.type = 'button'; b.setAttribute('aria-pressed', String(x.name === S.favPerson));
@@ -583,7 +590,7 @@
     const personBox = (st) => {
       const box = card('Statistik nach Personen', 'Gegeneinander-Partien mit mindestens zwei Personen zählen für die Quote, Koop extra. „Ungeschlagen“ ab 2 Partien.', 'ps-box');
       if (!st.names.length) { box.append(emptyBox('Noch keine Mitspieler', 'Sobald Partien mit Namen eingetragen sind, gibt es hier je Person eine Übersicht.')); return box; }
-      if (!st.names.includes(S.statPerson)) S.statPerson = st.names.includes('Ich') ? 'Ich' : st.names[0];
+      if (!st.names.includes(S.statPerson)) S.statPerson = st.names.includes(ctx.ich || 'Ich') ? (ctx.ich || 'Ich') : st.names[0];
       const chips = h('div', 'pt-pchips'); chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Person wählen');
       for (const n of st.names) {
         const b = h('button', 'pt-pchip'); b.type = 'button';
@@ -688,11 +695,12 @@
     let dlg = null;
     const field = (label, control, cls) => { const w = h('label', 'pt-field' + (cls ? ' ' + cls : '')); w.append(h('span', 'pt-label', label), control); return w; };
 
-    const openEditor = (play, spielName) => {
+    let entwurfKette = Promise.resolve();
+    const openEditor = (play, spielName, entwurf) => {
       if (!isOwner()) return;
       if (dlg) dlg.remove();
       const st = stats();
-      const isNew = !play;
+      const isNew = !play || Boolean(entwurf);
       const p = play ? JSON.parse(JSON.stringify(play)) : {id: newId(), spiel: spielName || '', datum: today(), spieler: [], koop: null, erweiterungen: [], dauer: '', notiz: '', erstellt: nowIso()};
       if (isNew && p.spiel) { const last = st.ps.find((x) => x.spiel === p.spiel); if (last && last.koop) p.koop = 'gewonnen'; }
       dlg = h('dialog', 'pt-dlg');
@@ -791,12 +799,14 @@
             const on = !p.erweiterungen.includes(e.spiel);
             p.erweiterungen = on ? [...p.erweiterungen, e.spiel] : p.erweiterungen.filter((v) => v !== e.spiel);
             b.setAttribute('aria-pressed', String(on));
+            drawPlayers();
           });
           chips.append(b);
         }
         expBox.append(chips);
       };
       sel.addEventListener('change', () => {
+        if (p.spiel !== sel.value) p.spieler.forEach((s) => { delete s.block; });
         p.spiel = sel.value;
         const r = rowOf(sel.value);
         dauer.placeholder = Number(r.dauer) > 0 ? 'z. B. ' + r.dauer : 'Minuten';
@@ -804,6 +814,7 @@
         browsing = false; q.value = '';
         drawChosen();
         drawExps();
+        drawPlayers();
       });
 
       /* Datum und Dauer */
@@ -852,8 +863,32 @@
       passBtn.append(svg('M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2'), document.createTextNode('Reihum eingeben – Handy weitergeben'));
       passBtn.addEventListener('click', () => startPass());
       const passNote = h('p', 'pt-hint pt-passnote'); passNote.hidden = true;
+      /* Wertungsblock (wertung.js): rechnet die Punkte je Kategorie zusammen; angefangene Blöcke bleiben verschlüsselt auf dem Gerät */
+      const W = window.SpieleregalWertung;
+      const blockVorlage = () => (W && mode === 'vs' && p.spieler.length > 1 ? W.vorlage(ctx.wertung, sel.value, p.erweiterungen) : null);
+      const wbBtn = h('button', 'pt-btn pt-wbbtn'); wbBtn.type = 'button'; wbBtn.id = 'pt-block'; wbBtn.hidden = true;
+      const wbText = document.createTextNode('Wertungsblock öffnen'); wbBtn.append(svg('M5 4h14v16H5zM5 9h14M10 9v11'), wbText);
+      const merkeEntwurf = () => {
+        if (!isNew) return;
+        const e = Object.assign({}, p, {spiel: sel.value, datum: datum.value, dauer: dauer.value, notiz: notiz.value, stand: nowIso()});
+        entwurfKette = entwurfKette.then(async () => ctx.DB.put(await sealJson(e), 'entwurf')).catch((x2) => console.warn('Entwurf merken', x2));
+      };
+      wbBtn.addEventListener('click', () => {
+        const v = blockVorlage(); if (!v) return;
+        const wer = p.spieler.slice();
+        const ov = W.oeffne({vorlage: v, spiel: sel.value, spieler: wer, avatar: (n) => avatar(n, 'is-xs'), zu: () => { ov.remove(); wbBtn.focus(); },
+          merken: (B) => { wer.forEach((s, i) => { s.block = B[i]; }); merkeEntwurf(); },
+          fertig: (sum, B) => {
+            const max = Math.max(...sum), vorn = sum.filter((x2) => x2 === max).length;
+            wer.forEach((s, i) => { s.block = B[i]; s.punkte = sum[i]; s.sieger = sum[i] === max; });
+            merkeEntwurf(); ov.remove(); drawPlayers();
+            passNote.textContent = (vorn > 1 ? 'Gleichstand! ' + (v.gleich || '') + ' Wenn nötig, unten beim Sieg umstellen.' : 'Punkte übernommen, Sieg nach höchster Punktzahl gesetzt.') + ' Jetzt noch die Sterne, dann Speichern.'; passNote.hidden = false;
+          }});
+        dlg.append(ov); const f = ov.querySelector('.is-sel, .wb-step button'); if (f) f.focus();
+      });
       const drawPlayers = () => {
         passBtn.hidden = !p.spieler.length;
+        const wv = blockVorlage(); wbBtn.hidden = !wv; wbText.textContent = wv && wv.art === 'stiche' ? 'Rundenblock öffnen' : 'Wertungsblock öffnen';
         known.replaceChildren();
         for (const n of st.names) {
           const on = p.spieler.some((s) => s.name === n);
@@ -868,7 +903,7 @@
           r.append(h('span', 'pt-prow-n', s.name));
           const pts = h('input', 'pt-input pt-pts'); pts.type = 'number'; pts.inputMode = 'decimal'; pts.step = 'any'; pts.placeholder = 'Punkte';
           pts.setAttribute('aria-label', 'Punkte ' + s.name); pts.value = s.punkte === '' || s.punkte == null ? '' : String(s.punkte);
-          pts.addEventListener('input', () => { s.punkte = pts.value === '' ? '' : Number(pts.value); });
+          pts.addEventListener('input', () => { delete s.block; s.punkte = pts.value === '' ? '' : Number(pts.value); });
           r.append(pts);
           if (mode === 'vs') {
             const w = h('button', 'pt-win'); w.type = 'button'; w.setAttribute('aria-pressed', String(Boolean(s.sieger)));
@@ -914,7 +949,7 @@
           const s = order[i]; let val = 0;
           const body = h('div', 'pt-pass-body');
           let pts = null;
-          if (mode === 'vs') {
+          if (mode === 'vs' && !s.block) {
             pts = h('input', 'pt-input pt-pass-pts'); pts.type = 'number'; pts.inputMode = 'decimal'; pts.step = 'any'; pts.placeholder = 'Punkte';
             pts.setAttribute('aria-label', 'Punkte ' + s.name);
             body.append(field('Deine Punktzahl', pts));
@@ -927,7 +962,7 @@
           body.append(sf);
           ok.addEventListener('click', () => {
             if (!val) return;
-            got.set(s.name, {punkte: pts && pts.value !== '' && !isNaN(Number(pts.value)) ? Number(pts.value) : '', wertung: val});
+            got.set(s.name, {punkte: s.block ? s.punkte : pts && pts.value !== '' && !isNaN(Number(pts.value)) ? Number(pts.value) : '', wertung: val});
             i++; if (i < order.length) handoff(); else finish();
           });
           ov.replaceChildren(bar(s.name), body, ok);
@@ -936,7 +971,7 @@
         const finish = () => {
           for (const s of p.spieler) { const g = got.get(s.name); if (g) { s.punkte = g.punkte; s.wertung = g.wertung; } }
           let note = 'Alle haben eingegeben.';
-          if (mode === 'vs') {
+          if (mode === 'vs' && p.spieler.some((s) => !s.block)) {
             const nums = p.spieler.filter((s) => s.punkte !== '' && s.punkte != null && !isNaN(s.punkte));
             if (nums.length) {
               const mx = Math.max(...nums.map((s) => Number(s.punkte)));
@@ -969,9 +1004,20 @@
       foot.append(cancel, save);
 
       const spielField = h('div', 'pt-field'); spielField.append(h('span', 'pt-label', 'Spiel'), pick, sel);
-      form.append(top, spielField, expBox, row2,
+      /* Angefangener Wertungsblock vom letzten Mal */
+      const entwurfBox = h('div', 'pt-entwurf'); entwurfBox.hidden = true;
+      if (isNew && !entwurf) (async () => {
+        await entwurfKette;
+        const raw = await ctx.DB.get('entwurf'); if (!raw) return;
+        let e; try { e = await openJson(raw); } catch (x2) { await ctx.DB.del('entwurf'); return; }
+        const j = h('button', 'pt-btn is-sm', 'Fortsetzen'), n = h('button', 'pt-btn is-ghost is-sm', 'Verwerfen'); j.type = n.type = 'button'; j.id = 'pt-entwurf-weiter';
+        entwurfBox.append(h('span', null, 'Angefangener Wertungsblock: ' + e.spiel + ', ' + shortDate(e.datum)), j, n); entwurfBox.hidden = false;
+        j.addEventListener('click', () => openEditor(e, null, true));
+        n.addEventListener('click', async () => { await ctx.DB.del('entwurf'); entwurfBox.hidden = true; });
+      })();
+      form.append(top, entwurfBox, spielField, expBox, row2,
         (() => { const w = h('div', 'pt-field'); w.append(h('span', 'pt-label', 'Art'), seg, koopBox); return w; })(),
-        (() => { const w = h('div', 'pt-field'); w.append(h('span', 'pt-label', 'Mitspieler'), known, addRow, plist, passBtn, passNote); return w; })(),
+        (() => { const w = h('div', 'pt-field'); w.append(h('span', 'pt-label', 'Mitspieler'), known, addRow, plist, wbBtn, passBtn, passNote); return w; })(),
         field('Notiz', notiz), msg, foot);
       dlg.append(form);
       document.body.append(dlg);
@@ -989,11 +1035,12 @@
         const rec = {
           id: p.id, spiel: sel.value, datum: datum.value, erstellt: p.erstellt || nowIso(),
           erweiterungen: p.erweiterungen || [],
-          spieler: p.spieler.map((s) => ({name: s.name, punkte: s.punkte === '' || s.punkte == null || isNaN(s.punkte) ? '' : Number(s.punkte), sieger: mode === 'vs' && Boolean(s.sieger), wertung: rateOf(s) === null ? '' : Math.round(Number(s.wertung))})),
+          spieler: p.spieler.map((s) => Object.assign({name: s.name, punkte: s.punkte === '' || s.punkte == null || isNaN(s.punkte) ? '' : Number(s.punkte), sieger: mode === 'vs' && Boolean(s.sieger), wertung: rateOf(s) === null ? '' : Math.round(Number(s.wertung))}, s.block && Object.keys(s.block).length ? {block: s.block} : {})),
           koop: mode === 'koop' ? p.koop : null,
           dauer: Number(dauer.value) > 0 ? Math.round(Number(dauer.value)) : '',
           notiz: notiz.value.trim()
         };
+        if (isNew) entwurfKette = entwurfKette.then(() => ctx.DB.del('entwurf')).catch(() => {});
         dlg.close();
         await upsert(rec);
       });
@@ -1046,6 +1093,25 @@
       d.showModal();
     };
     let report = null;
+    /* ---------- Jahresrückblick (jahr.js): neuestes Jahr mit mindestens 5 Partien ---------- */
+    const jahrVon = () => {
+      let an = ctx.rueckblick; try { an = an || localStorage.getItem('spieleregal-rueckblick') === '1'; } catch (e) { /* egal */ }
+      if (!an || typeof window.SpieleregalJahr !== 'function') return null; /* freischalten: "rueckblick": true in daten\partien-nachtrag.json */
+      const n = new Map(); for (const p of plays()) { const j = String(p.datum).slice(0, 4); n.set(j, (n.get(j) || 0) + 1); }
+      return Array.from(n).filter((x) => x[1] >= 5).map((x) => Number(x[0])).sort((a, b) => b - a)[0] || null;
+    };
+    const openJahr = (jahr) => {
+      const bild = {}; (ctx.allRows || ctx.rows).forEach((r) => { if (r.cover) bild[r.spiel] = r.cover; });
+      const partien = plays().filter((p) => String(p.datum).startsWith(String(jahr))).reverse().map((p) => ({spiel: p.spiel, datum: p.datum, dauer: Number(p.dauer) || 0,
+        wer: (p.spieler || []).map((s) => ({n: s.name, s: Boolean(s.sieger), p: s.punkte === '' || s.punkte == null || isNaN(s.punkte) ? '' : Number(s.punkte)}))}));
+      const d = h('dialog', 'pt-jahr'), wirt = h('div'); d.setAttribute('aria-label', 'Jahresrückblick ' + jahr);
+      d.append(wirt); document.body.append(d);
+      const weg = window.SpieleregalJahr(wirt, {jahr, stand: today(), ich: ctx.ich, partien, bild, zu: () => d.close(),
+        regal: ctx.rows.filter((r) => r.status === 'Besitze' && r.art === 'Spiel').map((r) => r.spiel)});
+      d.addEventListener('close', () => { weg(); d.remove(); });
+      d.showModal();
+    };
+
     const openReport = (autoPrint) => {
       if (typeof window.SpieleregalBericht !== 'function') return;
       if (report) report.close();

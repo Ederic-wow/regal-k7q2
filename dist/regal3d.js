@@ -14,7 +14,8 @@
     const kann = webgl();
     let btn = null, view = null, wrap = null, stage = null, canvas = null, note = null, api = null, laedt = null, an = false, stand = '';
     const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; };
-    const eigene = () => ctx.rows.filter((r) => r.status === 'Besitze' || r.status === 'Unterwegs');
+    const ohne = ((ctx.cfg && ctx.cfg.ohneSchachtel) || []).map((x) => new RegExp(x)); /* steckt in der Schachtel eines anderen Spiels */
+    const eigene = () => ctx.rows.filter((r) => (r.status === 'Besitze' || r.status === 'Unterwegs') && !ohne.some((x) => x.test(r.spiel)));
 
     const inject = (frag) => {
       /* Handy: Filter einklappbar, damit das Regal gleich zu sehen ist (gilt auch für Karten und Tabelle) */
