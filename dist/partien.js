@@ -222,7 +222,7 @@
     /* ---------- Einbau in die Seite (vor dem Start ihrer Skripte) ---------- */
     const inject = (frag) => {
       const tabs = frag.querySelector('.bg-tabs');
-      const after = frag.querySelector('#tab-spielabend');
+      const after = frag.querySelector('#tab-regal');
       if (tabs) {
         const b = h('button', 'bg-tab');
         Object.assign(b, {type: 'button', id: 'tab-partien', tabIndex: -1});
@@ -236,7 +236,7 @@
       pane.setAttribute('role', 'tabpanel'); pane.setAttribute('aria-labelledby', 'tab-partien');
       const body = h('div', 'pt-pane'); body.dataset.draw = 'partien';
       pane.append(body);
-      const sp = frag.querySelector('#spielabend');
+      const sp = frag.querySelector('#regal');
       const wrap = frag.querySelector('#bg-app') || frag;
       if (sp && sp.parentNode) sp.after(pane); else wrap.append(pane);
     };

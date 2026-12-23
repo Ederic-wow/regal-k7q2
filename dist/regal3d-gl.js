@@ -16,7 +16,7 @@ const rgb = (a, k = 1, al) => 'rgb' + (al == null ? '' : 'a') + '(' + a.map((v) 
 /* Schrägfoto: Vorderseite gerade ziehen. e = Ecken in % (oben links, oben rechts, unten rechts, unten links) + Seitenverhältnis */
 const entzerrt = (img, e) => {
   const sw = img.naturalWidth, sh = img.naturalHeight, [, sg] = mk(sw, sh); sg.drawImage(img, 0, 0);
-  const S = sg.getImageData(0, 0, sw, sh).data, W = Math.round(420 * Math.min(1, e[8])), H = Math.round(W / e[8]), [c, g] = mk(W, H), O = g.createImageData(W, H), o = O.data;
+  const S = sg.getImageData(0, 0, sw, sh).data, W = Math.round(640 * Math.min(1, e[8])), H = Math.round(W / e[8]), [c, g] = mk(W, H), O = g.createImageData(W, H), o = O.data;
   const [x0, y0, x1, y1, x2, y2, x3, y3] = e.slice(0, 8).map((v, i) => v / 100 * ((i % 2 ? sh : sw) - 1));
   const dx1 = x1 - x2, dx2 = x3 - x2, sx = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, sy = y0 - y1 + y2 - y3, N = dx1 * dy2 - dx2 * dy1;
   const G = (sx * dy2 - dx2 * sy) / N, K = (dx1 * sy - sx * dy1) / N, a = x1 - x0 + G * x1, b = x3 - x0 + K * x3, d = y1 - y0 + G * y1, f = y3 - y0 + K * y3;
@@ -100,7 +100,7 @@ export const create = (opt) => {
     g.font = font(s); g.fillText(t, x, y);
   };
   const SERIF = (p) => '700 ' + p + 'px Georgia, "Noto Serif", serif', SANS = (p) => '600 ' + p + 'px "Segoe UI", system-ui, sans-serif';
-  const DR = 22, DV = 14; /* Texturpunkte je cm: Rücken, Vorderseite */
+  const DR = 22, DV = 21; /* Texturpunkte je cm: Rücken, Vorderseite */
   /* dreh: Querformat-Schachtel, die im Regal hochkant steht; nach vorn zeigt dann ihre lange Oberseite */
   const sh = (b) => (b.dreh ? b.w : b.h), st = (b) => (b.dreh ? b.h : b.w);
   const ruecken = (b) => {
