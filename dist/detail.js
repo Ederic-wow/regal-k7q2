@@ -122,7 +122,7 @@
       const sc = h('div', 'sr-det-scroll');
 
       const bar = h('div', 'sr-det-bar');
-      const bk = h('button', 'sr-det-back', '‹ Regal'); bk.type = 'button'; bk.addEventListener('click', back);
+      const bk = h('button', 'sr-det-back', '‹ Zurück'); bk.type = 'button'; bk.addEventListener('click', back);
       bar.append(bk);
       sc.append(bar);
 
@@ -216,6 +216,7 @@
         if (r.notiz) own.append(row('Notiz', r.notiz));
         if (r.kaufnotiz) own.append(row('Kaufnotiz', r.kaufnotiz));
         if (own.childElementCount > 1) main.append(own);
+        const kn = ctx.aend && ctx.aend.knoepfe(name); if (kn) main.append(kn);
         const out = card && card.querySelector('.ab-card-out');
         if (out) { const b = h('button', 'sr-det-out', 'Aussortieren …'); b.type = 'button'; b.addEventListener('click', () => out.click()); main.append(b); }
       }
@@ -299,6 +300,7 @@
       wrap: {'regal-karten': (orig) => (el) => { orig(el); decorate(el); }},
       ready: () => { decorate(document); setTimeout(fromHash, 0); },
       open: (name, nach) => open(name, null, nach),
+      neu: () => { if (current) render(); },
       slug, linkOf
     };
   };

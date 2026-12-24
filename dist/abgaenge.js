@@ -435,6 +435,8 @@
       window.srAbgState = () => ({pending: S.pending.size, syncing: S.syncing, error: S.error, owner: S.owner, n: list().length});
     };
 
-    return {prepare, inject, wrap, ready, goneNames, isOwner};
+    /* aenderungen.js: Grundstatus aus den Änderungen in der App (danach update() aufrufen) */
+    const basis = (name, status) => { if (orig.has(name)) orig.set(name, status); };
+    return {prepare, inject, wrap, ready, goneNames, isOwner, basis, update};
   };
 })();

@@ -1105,3 +1105,15 @@ html.sr-det-open, html.sr-det-open body { overflow: hidden; }
 .jo-offen { display: inline-block; margin-bottom: 7px; font-size: 12.5px; padding: 2px 8px; border: 1px dashed color-mix(in srgb, var(--color-fg) 50%, transparent); border-radius: 2px; }
 .jo-leer { margin: 18px 0 0; color: var(--color-fg-muted); }
 .jo-dort { display: block; width: 100%; margin: 18px auto 0; min-height: 46px; font: inherit; font-size: 15px; color: var(--color-fg); background: color-mix(in srgb, var(--color-fg) 6%, transparent); border: 1px solid color-mix(in srgb, var(--color-fg) 30%, transparent); border-radius: 4px; cursor: pointer; }
+
+/* ---------- Bearbeiten in der App (aenderungen.js) ---------- */
+#dash-root .bg-witem.ae-klick { position: relative; cursor: pointer; }
+#dash-root .bg-witem.ae-klick:focus-visible { outline: 2px solid var(--color-fg); outline-offset: 2px; }
+body.sr-owner #dash-root .bg-witem.ae-klick h4 { padding-right: 34px; }
+.ae-stift { position: absolute; top: 4px; right: 4px; width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--color-fg-muted); cursor: pointer; }
+.ae-stift:hover { color: var(--color-fg); background: var(--sr-soft); }
+.ae-stift svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ae-knoepfe { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.ae-orte .pt-chip { min-height: 44px; }
+.ae-dlg .pt-field[hidden], .ae-dlg p[hidden] { display: none; }
+.ae-toast { z-index: 1200; }

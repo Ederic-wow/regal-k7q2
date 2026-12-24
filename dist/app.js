@@ -228,6 +228,12 @@
         WrongKey, BadFile, preise: payload.preise || null, allRows, wertung: payload.wertung || null, ich: payload.ich || '', rueckblick: Boolean(payload.rueckblick)
       })
       : null;
+    const oeffne = async (bytes) => { const f = parse(bytes); if (f.saltHex !== file.saltHex || f.iter !== file.iter) throw new WrongKey('Salz'); return openBytes(keys, f); };
+    /* Änderungen (aenderungen.js): Status, Notiz und Preis direkt in der App; muss vor den Abgängen auf den Daten liegen */
+    const aend = typeof window.SpieleregalAenderungen === 'function' && partien
+      ? window.SpieleregalAenderungen({allRows, DB, partien, preise: payload.preise || null, seal: (plain) => sealBytes(keys, file.salt, file.iter, plain), open: oeffne, WrongKey})
+      : null;
+    if (aend) { try { await aend.prepare(); } catch (e) { console.error('Änderungen vorbereiten', e); } }
     /* Abgänge (abgaenge.js): verkaufte/verschenkte Spiele, eigene verschlüsselte Datei abgaenge.enc; nur der Besitzer sieht sie */
     const abg = typeof window.SpieleregalAbgaenge === 'function' && partien
       ? window.SpieleregalAbgaenge({rows, allRows, DB, partien,
@@ -242,9 +248,10 @@
       : null;
     /* Detailansicht + Spickzettel (detail.js): Spickzettel kommen verschlüsselt aus data.enc (payload.spickzettel); als letztes, damit die Schachtel-Optik schon steht */
     const det = typeof window.SpieleregalDetail === 'function'
-      ? window.SpieleregalDetail({rows, allRows, sheets: payload.spickzettel || null, preise: payload.preise || null, partien,
+      ? window.SpieleregalDetail({rows, allRows, sheets: payload.spickzettel || null, preise: payload.preise || null, partien, aend,
         isOwner: () => Boolean(partien && partien.isOwner && partien.isOwner())})
       : null;
+    if (aend) aend.verbinde({abg, openDetail: det && det.open ? (name) => det.open(name) : null, nachher: det && det.neu ? det.neu : null});
     /* „Was spielen wir heute?“ (heute.js): Knopf oben, öffnet passende Spiele in der Detailansicht */
     const heute = typeof window.SpieleregalHeute === 'function'
       ? window.SpieleregalHeute({rows, partien, goneNames: () => (abg ? abg.goneNames() : []), openDetail: det && det.open ? det.open : null})
@@ -253,7 +260,7 @@
     const r3 = typeof window.SpieleregalRegal3D === 'function'
       ? window.SpieleregalRegal3D({rows, cfg: payload.regal3d || null, openDetail: det && det.open ? det.open : null})
       : null;
-    const mods = [partien, wert, abg, kachelMod(), det, heute, r3].filter(Boolean);
+    const mods = [partien, wert, abg, aend, kachelMod(), det, heute, r3].filter(Boolean);
     const wraps = {};
     for (const m of mods) for (const [name, w] of Object.entries(m.wrap || {})) { const prev = wraps[name]; wraps[name] = prev ? (fn) => w(prev(fn)) : w; }
     const hooks = {
