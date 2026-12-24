@@ -39,7 +39,8 @@
     },
     get: (k = 'main') => DB.tx('readonly', (s) => s.get(k)).catch(() => null),
     put: (v, k = 'main') => DB.tx('readwrite', (s) => s.put(v, k)),
-    del: (k = 'main') => DB.tx('readwrite', (s) => s.delete(k)).catch(() => null)
+    del: (k = 'main') => DB.tx('readwrite', (s) => s.delete(k)).catch(() => null),
+    keys: () => DB.tx('readonly', (s) => s.getAllKeys()).catch(() => [])
   };
 
   /* ---------------- Krypto (Format SPR1: Magic | Runden | Salz | IV | AES-256-CBC | HMAC-SHA256) ---------------- */
@@ -194,6 +195,8 @@
   const blobUrls = [];
   let unlocked = false;
   let partien = null;
+  let speicher = []; /* Module mit eigener Warteschlange: Partien, Abgänge, Änderungen */
+  const nochOffen = () => speicher.reduce((n, m) => n + (m && m.pendingCount ? m.pendingCount() : 0), 0);
 
   const unlock = (payload, keys, file) => {
     unlocked = true;
@@ -231,7 +234,7 @@
     const oeffne = async (bytes) => { const f = parse(bytes); if (f.saltHex !== file.saltHex || f.iter !== file.iter) throw new WrongKey('Salz'); return openBytes(keys, f); };
     /* Änderungen (aenderungen.js): Status, Notiz und Preis direkt in der App; muss vor den Abgängen auf den Daten liegen */
     const aend = typeof window.SpieleregalAenderungen === 'function' && partien
-      ? window.SpieleregalAenderungen({allRows, DB, partien, preise: payload.preise || null, seal: (plain) => sealBytes(keys, file.salt, file.iter, plain), open: oeffne, WrongKey})
+      ? window.SpieleregalAenderungen({rows, allRows, DB, partien, preise: payload.preise || null, seal: (plain) => sealBytes(keys, file.salt, file.iter, plain), open: oeffne, WrongKey})
       : null;
     if (aend) { try { await aend.prepare(); } catch (e) { console.error('Änderungen vorbereiten', e); } }
     /* Abgänge (abgaenge.js): verkaufte/verschenkte Spiele, eigene verschlüsselte Datei abgaenge.enc; nur der Besitzer sieht sie */
@@ -248,9 +251,10 @@
       : null;
     /* Detailansicht + Spickzettel (detail.js): Spickzettel kommen verschlüsselt aus data.enc (payload.spickzettel); als letztes, damit die Schachtel-Optik schon steht */
     const det = typeof window.SpieleregalDetail === 'function'
-      ? window.SpieleregalDetail({rows, allRows, sheets: payload.spickzettel || null, preise: payload.preise || null, partien, aend,
+      ? window.SpieleregalDetail({rows, allRows, sheets: payload.spickzettel || null, preise: payload.preise || null, partien, aend, abg,
         isOwner: () => Boolean(partien && partien.isOwner && partien.isOwner())})
       : null;
+    speicher = [partien, abg, aend];
     if (aend) aend.verbinde({abg, openDetail: det && det.open ? (name) => det.open(name) : null, nachher: det && det.neu ? det.neu : null});
     /* „Was spielen wir heute?“ (heute.js): Knopf oben, öffnet passende Spiele in der Detailansicht */
     const heute = typeof window.SpieleregalHeute === 'function'
@@ -310,10 +314,11 @@
         /* Ersatzfarbe: der Farbton des generierten Covers */
         const fb = c.style.getPropertyValue('--cv-a');
         if (fb) box.style.setProperty('--edge', 'color-mix(in oklch, ' + fb + ' 70%, black)');
-        if (edgeCache.has(name)) { box.style.setProperty('--edge', edgeCache.get(name)); return; }
         const img = c.querySelector('img.bg-cover-img');
         if (!img) return;
-        const take = () => { const col = edgeOf(img); if (col) { edgeCache.set(name, col); box.style.setProperty('--edge', col); } };
+        const merk = name + '|' + img.src; /* neues Foto: Farbe neu bestimmen */
+        if (edgeCache.has(merk)) { box.style.setProperty('--edge', edgeCache.get(merk)); return; }
+        const take = () => { const col = edgeOf(img); if (col) { edgeCache.set(merk, col); box.style.setProperty('--edge', col); } };
         if (img.complete && img.naturalWidth) take(); else img.addEventListener('load', take, {once: true});
       });
     };
@@ -480,11 +485,12 @@
 
   /* ---------------- Abmelden ---------------- */
   $('app-logout').addEventListener('click', async () => {
-    const offen = partien && partien.pendingCount ? partien.pendingCount() : 0;
-    const frage = (offen ? offen + (offen === 1 ? ' Partie ist' : ' Partien sind') + ' noch nicht hochgeladen und gehen beim Abmelden verloren.\n\n' : '') +
+    const offen = nochOffen();
+    const frage = (offen ? offen + (offen === 1 ? ' Eintrag ist' : ' Einträge sind') + ' noch nicht hochgeladen und ' + (offen === 1 ? 'geht' : 'gehen') + ' beim Abmelden verloren.\n\n' : '') +
       'Auf diesem Gerät abmelden? Beim nächsten Öffnen wird das Passwort wieder abgefragt; ein gespeicherter GitHub-Token wird gelöscht.';
     if (!confirm(frage)) return;
-    await Promise.all(['main', 'token', 'state'].map((k) => DB.del(k)));
+    const weg = (await DB.keys() || []).filter((k) => k !== 'settings'); /* Schlüssel, Token, Warteschlangen, Fotos */
+    await Promise.all(['main', 'token'].concat(weg).map((k) => DB.del(k)));
     blobUrls.forEach((u) => URL.revokeObjectURL(u));
     location.replace(location.pathname + location.search);
   });
@@ -507,9 +513,9 @@
   }
 
   /* Hinweis auf eine neue Version: kleiner Streifen über der Reiterleiste. Wer die App verlässt und zurückkommt,
-     bekommt die neue Version automatisch, wenn nichts ungespeichert ist (keine offenen Partien, kein Dialog, kein Bericht). */
+     bekommt die neue Version automatisch, wenn nichts ungespeichert ist (nichts mehr hochzuladen, kein Dialog, kein Bericht). */
   let toastShown = false;
-  const safeToReload = () => !(partien && partien.pendingCount && partien.pendingCount()) && !document.querySelector('dialog[open]') && !document.body.classList.contains('rp-open');
+  const safeToReload = () => !nochOffen() && !document.querySelector('dialog[open]') && !document.body.classList.contains('rp-open');
   function showUpdateToast() {
     if (toastShown) return;
     toastShown = true;

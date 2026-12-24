@@ -194,8 +194,10 @@
         main.append(ul);
         if (ps.length > 8) main.append(h('p', 'sr-det-empty', '… und ' + (ps.length - 8) + ' ältere im Reiter Partien.'));
       }
-      const add = card && card.querySelector('.pt-card-add');
-      if (add) { const b = h('button', 'sr-det-btn', '+ Partie'); b.type = 'button'; b.addEventListener('click', () => add.click()); main.append(b); }
+      /* Karte kann fehlen (Filter im Regal, Direktlink): dann entscheidet der Status */
+      const daheim = r.status === 'Besitze' || r.status === 'Unterwegs';
+      const add = card ? card.querySelector('.pt-card-add') : isOwner() && daheim && r.art !== 'Erweiterung' && ctx.partien;
+      if (add) { const b = h('button', 'sr-det-btn', '+ Partie'); b.type = 'button'; b.addEventListener('click', () => ctx.partien.eintragen(name)); main.append(b); }
       /* Direktlink auf dieses Spiel (für QR-Sticker / Weitergeben); öffnet nach dem Entsperren gleich diese Ansicht */
       const lk = h('button', 'sr-det-btn sr-det-link', 'Link zu diesem Spiel kopieren'); lk.type = 'button';
       lk.addEventListener('click', () => {
@@ -217,8 +219,8 @@
         if (r.kaufnotiz) own.append(row('Kaufnotiz', r.kaufnotiz));
         if (own.childElementCount > 1) main.append(own);
         const kn = ctx.aend && ctx.aend.knoepfe(name); if (kn) main.append(kn);
-        const out = card && card.querySelector('.ab-card-out');
-        if (out) { const b = h('button', 'sr-det-out', 'Aussortieren …'); b.type = 'button'; b.addEventListener('click', () => out.click()); main.append(b); }
+        const out = ctx.abg && (card ? card.querySelector('.ab-card-out') : daheim);
+        if (out) { const b = h('button', 'sr-det-out', 'Aussortieren …'); b.type = 'button'; b.addEventListener('click', () => ctx.abg.abgeben(name)); main.append(b); }
       }
       sc.append(main);
       el.replaceChildren(sc);
@@ -289,8 +291,8 @@
     const fromHash = () => {
       const m = (startLink || location.hash).match(/^#spiel=([^&]+)/); startLink = '';
       if (!m) return;
-      const want = slug(decodeURIComponent(m[1]));
-      const r = (ctx.allRows || []).concat(rows).find((x) => slug(x.spiel) === want);
+      let want = ''; try { want = slug(decodeURIComponent(m[1])); } catch (e) { /* kaputter Link */ }
+      const r = want && (ctx.allRows || []).concat(rows).find((x) => slug(x.spiel) === want);
       if (/^#spiel=/.test(location.hash)) history.replaceState(history.state, '', location.pathname + location.search);
       if (r) open(r.spiel, null);
     };

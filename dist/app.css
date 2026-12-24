@@ -1036,10 +1036,10 @@ html.sr-det-open, html.sr-det-open body { overflow: hidden; }
   #dash-root .r3-filter { display: inline-flex; }
   #dash-root .r3-filter.is-an::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--bg-c-own, #257de0); }
   #dash-root #regal-filter:not(.is-auf) > .bg-tb-row:not(:first-child), #dash-root #regal-filter:not(.is-auf) > .bg-tb-row:first-child > .bg-chips { display: none; }
-  #dash-root #regal-filter > .bg-tb-row:first-child { gap: 8px; }
+  #dash-root #regal-filter > .bg-tb-row:first-child { gap: 8px 6px; }
   #dash-root #regal-filter .r3-filter, #dash-root #regal-filter .r3-zufall { padding: 0 11px; }
   #dash-root #regal-filter .bg-viewtg { margin-left: auto; }
-  #dash-root #regal-filter .bg-viewtg button { padding: 6px 9px; }
+  #dash-root #regal-filter .bg-viewtg button { padding: 6px 8px; }
   #dash-root #regal-filter .bg-viewtg svg { display: none; }
   /* Schmale Kacheln: Lastwagen ohne Wort, sonst liegt es unter der BGG-Wertung */
   #dash-root #regal .bg-gcard .bg-cover.is-transit .bg-cover-tag { font-size: 0; gap: 0; }
@@ -1117,3 +1117,19 @@ body.sr-owner #dash-root .bg-witem.ae-klick h4 { padding-right: 34px; }
 .ae-orte .pt-chip { min-height: 44px; }
 .ae-dlg .pt-field[hidden], .ae-dlg p[hidden] { display: none; }
 .ae-toast { z-index: 1200; }
+body:not(.sr-owner) #dash-root .ae-neu { display: none; }
+.ae-angaben { border-top: 1px solid var(--color-border-line); padding-top: 4px; }
+.ae-angaben summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 14px; color: var(--color-fg-muted); }
+.ae-angaben summary::before { content: "+"; width: 18px; } .ae-angaben[open] summary::before { content: "–"; }
+.ae-angaben > .pt-field { margin-top: 10px; }
+.ae-reihe { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; align-items: end; } .ae-reihe + .ae-reihe { margin-top: 10px; }
+#dash-root .ae-neu { gap: 4px; }
+@media (max-width: 720px) { #dash-root #regal-filter .ae-neu { padding: 0; width: 40px; justify-content: center; } #dash-root #regal-filter .ae-neu-t { display: none; } }
+.ae-erw { font: inherit; color: inherit; text-align: left; padding: 4px 0; border: 0; background: none; cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; }
+
+/* ---------- Fotos (foto.js) ---------- */
+.fo-platz { flex: none; display: block; } .fo-platz .bg-cover { margin: 0; }
+.fo-neu, .fo-leer { display: block; width: 56px; height: 56px; border-radius: 8px; object-fit: contain; background: var(--color-bg); } .fo-leer { border: 1.5px dashed var(--color-border-line); }
+.fo-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.fo-bild { display: flex; justify-content: center; } .fo-bild canvas { display: block; border-radius: 8px; touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.fo-vor { display: flex; align-items: center; gap: 14px; min-height: 84px; } .fo-vor-c { display: flex; align-items: center; height: 84px; } .fo-mini { max-width: 130px; max-height: 84px; border-radius: 5px; box-shadow: 0 1px 6px rgba(0,0,0,.3); }

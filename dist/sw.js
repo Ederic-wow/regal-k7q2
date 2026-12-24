@@ -1,8 +1,8 @@
 /* Service Worker: App-Dateien offline (Cache je Version), data.enc immer zuerst aus dem Netz, sonst aus dem Cache. */
-const VERSION = '20261224-dd29b4d69b';
+const VERSION = '20261224-2a9e3045f7';
 const SHELL = 'spieleregal-app-' + VERSION;
 const DATA = 'spieleregal-daten';
-const FILES = ['./', 'index.html', 'app.js', 'partien.js', 'wertung.js', 'joker.js', 'jahr.js', 'regalwert.js', 'aenderungen.js', 'abgaenge.js', 'detail.js', 'wuerfel.js', 'wuerfel-gl.js', 'three/three.module.min.js', 'three/three.core.js', 'three/RoomEnvironment.js', 'heute.js', 'regal3d.js', 'regal3d-gl.js', 'bericht.js', 'app.css', 'd3.min.js', 'manifest.webmanifest',
+const FILES = ['./', 'index.html', 'app.js', 'partien.js', 'wertung.js', 'joker.js', 'jahr.js', 'regalwert.js', 'foto.js', 'aenderungen.js', 'abgaenge.js', 'detail.js', 'wuerfel.js', 'wuerfel-gl.js', 'three/three.module.min.js', 'three/three.core.js', 'three/RoomEnvironment.js', 'heute.js', 'regal3d.js', 'regal3d-gl.js', 'bericht.js', 'app.css', 'd3.min.js', 'manifest.webmanifest',
   'icons/icon-32.png', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-192.png', 'icons/maskable-512.png'];
 
 self.addEventListener('install', (ev) => {

@@ -241,8 +241,9 @@
     const go = h('button', 'pt-btn wf-go', 'Würfeln');
     [b6, b20, minus, plus, go].forEach((b) => { b.type = 'button'; });
 
-    let dice = [];
+    let dice = [], busy = false;
     const draw = () => {
+      busy = false; tray.classList.remove('is-rolling'); /* Wechsel mitten im Wurf: der Wurf zählt nicht mehr */
       b6.setAttribute('aria-pressed', String(st.seiten === 6)); b20.setAttribute('aria-pressed', String(st.seiten === 20));
       cv.textContent = String(st.anzahl); minus.disabled = st.anzahl <= 1; plus.disabled = st.anzahl >= 6;
       dice.forEach((x) => x.dispose());
@@ -250,7 +251,6 @@
       tray.classList.toggle('is-many', st.anzahl > 3);
       tray.replaceChildren(...dice.map((d) => d.el));
     };
-    let busy = false;
     const doRoll = () => {
       if (busy) return; busy = true;
       if (navigator.vibrate) navigator.vibrate(25);

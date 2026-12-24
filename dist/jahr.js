@@ -147,7 +147,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events
     }
     if (lang[1]) seite('linear-gradient(170deg,#4a2350,#1b0f1e 80%)', `<p class="k">Momente</p><h2>Daran erinnern wir uns</h2><div class="momente">
     <div class="mom">${box(langP[0].spiel)}<div><p>Längster Spieltag, ${tag(lang[0])}</p><b>${std(lang[1])} Stunden ${esc(kurz(langP[0].spiel))}</b><p>${langP.length > 1 ? langP.length + ' Partien' : 'Eine Partie'}. Dabei: ${langP[0].wer.map((w) => esc(w.n)).join(', ')}</p></div></div>
-    ${eng ? `<div class="mom">${box(eng.p.spiel)}<div><p>Engste Partie, ${tag(eng.p.datum)}</p><b>${eng.w[0].p === eng.w[1].p ? 'Gleichstand' : eng.w[0].p - eng.w[1].p + ' Punkte Abstand'} bei ${esc(kurz(eng.p.spiel))}</b><p>${eng.w.map((w) => esc(w.n) + ' ' + w.p).join(', ')}</p></div></div>` : ''}
+    ${eng ? `<div class="mom">${box(eng.p.spiel)}<div><p>Engste Partie, ${tag(eng.p.datum)}</p><b>${eng.w[0].p === eng.w[1].p ? 'Gleichstand' : pl(eng.w[0].p - eng.w[1].p, 'Punkt', 'Punkte') + ' Abstand'} bei ${esc(kurz(eng.p.spiel))}</b><p>${eng.w.map((w) => esc(w.n) + ' ' + w.p).join(', ')}</p></div></div>` : ''}
     ${hoch ? `<div class="mom">${box(hoch.p.spiel)}<div><p>Meiste Punkte, ${tag(hoch.p.datum)}</p><b>${hoch.w.p} bei ${esc(kurz(hoch.p.spiel))}</b><p>Erreicht von: ${esc(hoch.w.n)}</p></div></div>` : ''}</div>`);
     const pk = D.ich && personen.some((p) => p[0] === D.ich) ? [personen.find((p) => p[0] === D.ich), ...personen.filter((p) => p[0] !== D.ich)] : personen;
     const ps = pk.some((p) => p[1] > 1) && seite('linear-gradient(170deg,#1f4d2c,#0e1d13 80%)', `<p class="k">Persönlich</p><h2>Dein Spielejahr</h2><div class="wer">${pk.filter((p) => p[1] > 1).slice(0, 6).map((p) => `<button data-n="${esc(p[0])}">${esc(p[0])}</button>`).join('')}</div><div id="pers"></div><p class="klein">Zählt nur Partien, bei denen Mitspieler eingetragen sind.</p>`);
@@ -173,7 +173,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events
     if (nie.length) seite('linear-gradient(170deg,#3c3a36,#171513 80%)', `<p class="k">Noch nicht gespielt</p><h2>${nie.length} Spiele warten auf ${J + 1}</h2><p class="t">Sie stehen im Regal, haben ${J} aber keine eingetragene Partie.</p><div class="staub">${zeig.map((n) => box(n)).join('')}</div>${nie.length > zeig.length ? `<p class="klein">und ${nie.length - zeig.length} weitere</p>` : ''}`);
     seite('radial-gradient(120% 70% at 50% 0%,#5a3518,transparent 75%),#1d1610', `<p class="k">Zum Teilen</p><h2>Danke fürs Mitspielen</h2><div class="karte"><p class="k">Spieleregal</p><h3>Unser Spielejahr ${J}</h3>
     ${[['Partien', P.length], ['Spieltage', tage.length], ['Meistgespielt', kurz(spiele[0][0])], [siegP.length > 1 ? 'Jahressieger' : 'Jahressieg', und(siegP)], ['Stärkster Monat', und(topMon)]].map((x) => `<div class="fakt"><span>${x[0]}</span><b>${esc(x[1])}</b></div>`).join('')}<div class="rh">${spiele.slice(0, 5).map((s) => box(s[0])).join('')}</div></div>
-    <p class="klein">Stand: ${tag(D.stand)} ${J}</p>`);
+    <p class="klein">Stand: ${tag(D.stand)} ${D.stand.slice(0, 4)}</p>`);
     /* ---- Bedienung ---- */
     const ruhig = matchMedia('(prefers-reduced-motion: reduce)').matches, bal = R.getElementById('balken'); bal.innerHTML = S.map(() => '<i></i>').join('');
     const zur = R.getElementById('zur'), vor = R.getElementById('vor'); let i = -1, lauf = 0;

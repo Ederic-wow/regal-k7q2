@@ -154,15 +154,22 @@
       S.syncing = true; render();
       try {
         for (let attempt = 0; attempt < 5; attempt++) {
-          if (attempt > 0 || !S.shaKnown || opts.pull) {
+          if (!S.shaKnown || opts.pull) {
             const r = await pullRemote();
             merge(S.known, r.list);
             S.sha = r.sha; S.shaKnown = true;
             opts.pull = false;
           }
           if (!S.pending.size) break;
+          const stand = Array.from(S.pending, (id) => [id, (S.known.get(id) || {}).geaendert]);
           const res = await pushRemote();
-          if (res.ok) { const j = await res.json(); S.sha = j.content && j.content.sha; S.pending.clear(); break; }
+          if (res.ok) {
+            const j = await res.json(); S.sha = j.content && j.content.sha;
+            /* Nur abhaken, was wirklich in dieser Datei stand; während des Hochladens Gespeichertes geht in die nächste Runde */
+            for (const [id, am] of stand) if ((S.known.get(id) || {}).geaendert === am) S.pending.delete(id);
+            if (S.pending.size) continue;
+            break;
+          }
           if (res.status === 409 || res.status === 422) { S.shaKnown = false; continue; }
           throw httpError(res);
         }
@@ -176,8 +183,10 @@
         update();
       }
     };
+    /* Zeitstempel immer nach dem bisherigen Stand, auch wenn die Uhr eines anderen Geräts vorgeht (der neueste gewinnt) */
+    const nachher = (alt) => { const jetzt = nowIso(), war = String((alt && alt.geaendert) || ''); return war >= jetzt && Date.parse(war) ? new Date(Date.parse(war) + 1).toISOString() : jetzt; };
     const upsert = async (a) => {
-      a.geaendert = nowIso();
+      a.geaendert = nachher(recMap().get(a.id));
       S.known.set(a.id, a);
       S.pending.add(a.id);
       await saveState();
@@ -436,7 +445,7 @@
     };
 
     /* aenderungen.js: Grundstatus aus den Änderungen in der App (danach update() aufrufen) */
-    const basis = (name, status) => { if (orig.has(name)) orig.set(name, status); };
-    return {prepare, inject, wrap, ready, goneNames, isOwner, basis, update};
+    const basis = (name, status) => { if (status == null) orig.delete(name); else orig.set(name, status); }; /* null = Spiel gibt es nicht mehr */
+    return {prepare, inject, wrap, ready, goneNames, isOwner, basis, update, abgeben: openDialog, pendingCount: () => S.pending.size};
   };
 })();

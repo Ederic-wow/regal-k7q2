@@ -8,7 +8,7 @@
   const STIMMUNG = [{v: '', t: 'egal'}, {v: 'leicht', t: 'leicht', von: 0, bis: 2.15}, {v: 'mittel', t: 'mittel', von: 2.15, bis: 3.05}, {v: 'schwer', t: 'schwer', von: 3.05, bis: 9}];
   const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const pick = (n) => { const lim = Math.floor(0x100000000 / n) * n; const a = new Uint32Array(1); do crypto.getRandomValues(a); while (a[0] >= lim); return a[0] % n; };
-  const load = () => { try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); return {n: Math.min(8, Math.max(1, Number(s.n) || 4)), zeit: ZEITEN.some((z) => z.v === s.zeit) ? s.zeit : 0, beste: Boolean(s.beste), stimmung: STIMMUNG.some((x) => x.v === s.stimmung) ? s.stimmung : ''}; } catch (e) { return {n: 4, zeit: 0, beste: false}; } };
+  const load = () => { try { const s = JSON.parse(localStorage.getItem(KEY) || '{}'); return {n: Math.min(8, Math.max(1, Number(s.n) || 4)), zeit: ZEITEN.some((z) => z.v === s.zeit) ? s.zeit : 0, beste: Boolean(s.beste), stimmung: STIMMUNG.some((x) => x.v === s.stimmung) ? s.stimmung : ''}; } catch (e) { return {n: 4, zeit: 0, beste: false, stimmung: ''}; } };
   const save = (s) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* privat-Modus */ } };
   const nums = (v) => String(v || '').split(/[^0-9]+/).filter(Boolean).map(Number);
   const shortDate = (iso) => { const d = new Date(iso + 'T12:00:00'); return isNaN(d) ? iso : d.toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: '2-digit'}); };

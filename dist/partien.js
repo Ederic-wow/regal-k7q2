@@ -51,7 +51,8 @@
     const allMap = () => { const m = new Map(S.site); merge(m, Array.from(S.known.values())); return m; };
     /* Umbenannte Spiele: Feld "frueher" in der Sammlung; alte Partien zählen unter dem neuen Namen */
     const neuerName = new Map(); (ctx.allRows || ctx.rows).forEach((r) => (r.frueher || []).forEach((a) => neuerName.set(a, r.spiel)));
-    const umbenannt = (p) => (neuerName.has(p.spiel) ? Object.assign({}, p, {spiel: neuerName.get(p.spiel)}) : p);
+    const neu = (n) => (neuerName.has(n) ? neuerName.get(n) : n);
+    const umbenannt = (p) => (neuerName.has(p.spiel) || (p.erweiterungen || []).some((e) => neuerName.has(e)) ? Object.assign({}, p, {spiel: neu(p.spiel), erweiterungen: (p.erweiterungen || []).map(neu)}) : p);
     const plays = () => Array.from(allMap().values()).filter((p) => !p.geloescht).map(umbenannt)
       .sort((a, b) => String(b.datum).localeCompare(String(a.datum)) || String(b.erstellt || '').localeCompare(String(a.erstellt || '')));
     const isOwner = () => Boolean(S.token);
@@ -133,15 +134,22 @@
       S.syncing = true; render();
       try {
         for (let attempt = 0; attempt < 5; attempt++) {
-          if (attempt > 0 || !S.shaKnown || opts.pull) {
+          if (!S.shaKnown || opts.pull) {
             const r = await pullRemote();
             merge(S.known, r.plays);
             S.sha = r.sha; S.shaKnown = true;
             opts.pull = false;
           }
           if (!S.pending.size) break;
+          const stand = Array.from(S.pending, (id) => [id, (S.known.get(id) || {}).geaendert]);
           const res = await pushRemote();
-          if (res.ok) { const j = await res.json(); S.sha = j.content && j.content.sha; S.pending.clear(); break; }
+          if (res.ok) {
+            const j = await res.json(); S.sha = j.content && j.content.sha;
+            /* Nur abhaken, was wirklich in dieser Datei stand; während des Hochladens Gespeichertes geht in die nächste Runde */
+            for (const [id, am] of stand) if ((S.known.get(id) || {}).geaendert === am) S.pending.delete(id);
+            if (S.pending.size) continue;
+            break;
+          }
           if (res.status === 409 || res.status === 422) { S.shaKnown = false; continue; }
           throw httpError(res);
         }
@@ -156,8 +164,10 @@
       }
     };
 
+    /* Zeitstempel immer nach dem bisherigen Stand, auch wenn die Uhr eines anderen Geräts vorgeht (der neueste gewinnt) */
+    const nachher = (alt) => { const jetzt = nowIso(), war = String((alt && alt.geaendert) || ''); return war >= jetzt && Date.parse(war) ? new Date(Date.parse(war) + 1).toISOString() : jetzt; };
     const upsert = async (p) => {
-      p.geaendert = nowIso();
+      p.geaendert = nachher(allMap().get(p.id));
       S.known.set(p.id, p);
       S.pending.add(p.id);
       await saveState();
@@ -784,9 +794,12 @@
       };
       q.addEventListener('input', drawBrowse);
       const expBox = h('div', 'pt-exps');
+      const altSpiel = p.spiel, altErw = (p.erweiterungen || []).slice();
       const drawExps = () => {
         expBox.replaceChildren();
-        const exps = expsOf.get(sel.value) || [];
+        const exps = (expsOf.get(sel.value) || []).slice();
+        /* schon eingetragene Erweiterungen behalten, auch wenn sie nicht mehr bei diesem Spiel stehen */
+        if (sel.value === altSpiel) altErw.forEach((e) => { if (!exps.some((x2) => x2.spiel === e)) exps.push(rowOf(e)); });
         p.erweiterungen = (p.erweiterungen || []).filter((e) => exps.some((x2) => x2.spiel === e));
         if (!exps.length) { expBox.hidden = true; return; }
         expBox.hidden = false;
@@ -1040,7 +1053,8 @@
           dauer: Number(dauer.value) > 0 ? Math.round(Number(dauer.value)) : '',
           notiz: notiz.value.trim()
         };
-        if (isNew) entwurfKette = entwurfKette.then(() => ctx.DB.del('entwurf')).catch(() => {});
+        /* nur den eigenen Entwurf wegräumen, nicht den angefangenen Block einer anderen Partie */
+        if (isNew) entwurfKette = entwurfKette.then(async () => { const raw = await ctx.DB.get('entwurf'); if (raw && (await openJson(raw)).id === p.id) await ctx.DB.del('entwurf'); }).catch(() => {});
         dlg.close();
         await upsert(rec);
       });
@@ -1249,6 +1263,6 @@
       window.addEventListener('online', () => { if (S.pending.size) sync(); });
     };
 
-    return {inject, wrap, ready, pendingCount, isOwner, remote: () => ({token: S.token, settings: S.settings}), playsList: () => plays(), ratingsOf: (spiel) => { const g = stats().gameRate.get(spiel); return g ? {avg: g.sum / g.n, n: g.n, by: Array.from(g.by.entries()).map(([name, b]) => ({name, avg: b.sum / b.n, n: b.n})).sort((a, b) => b.avg - a.avg || a.name.localeCompare(b.name, 'de'))} : null; }, refresh: () => refresh()};
+    return {inject, wrap, ready, pendingCount, eintragen: (name) => openEditor(null, name), isOwner, remote: () => ({token: S.token, settings: S.settings}), playsList: () => plays(), ratingsOf: (spiel) => { const g = stats().gameRate.get(spiel); return g ? {avg: g.sum / g.n, n: g.n, by: Array.from(g.by.entries()).map(([name, b]) => ({name, avg: b.sum / b.n, n: b.n})).sort((a, b) => b.avg - a.avg || a.name.localeCompare(b.name, 'de'))} : null; }, refresh: () => refresh()};
   };
 })();

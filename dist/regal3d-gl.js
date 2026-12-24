@@ -151,7 +151,7 @@ export const create = (opt) => {
   const bekannt = new Map();
   const neueKiste = async (r) => {
     const img = await lade(r.cover), e = (cfg.ecken || {})[r.spiel], b = {r, u: r.status === 'Unterwegs', cv: null, dz: 0, zz: 0, tint: 1, zt: 1, hop: 0};
-    try { if (img) b.cv = e ? entzerrt(img, e) : coverCanvas(img); } catch (err) { b.cv = null; }
+    try { if (img && r.foto) { const [c, g] = mk(img.naturalWidth, img.naturalHeight); g.drawImage(img, 0, 0); b.cv = {c, foto: false}; } /* in der App fotografiert: schon gerade */ else if (img) b.cv = e ? entzerrt(img, e) : coverCanvas(img); } catch (err) { b.cv = null; }
     if (b.cv) b.f = mittel(b.cv.c); else { const o = new THREE.Color().setHSL((hash(teile(r.spiel)[0]) % 360) / 360, .45, .3, THREE.SRGBColorSpace).getRGB({}, THREE.SRGBColorSpace); b.f = [o.r * 255, o.g * 255, o.b * 255]; }
     b.seite = await lade((cfg.seiten || {})[r.spiel]);
     masse(b);
@@ -315,7 +315,7 @@ export const create = (opt) => {
   const api = {
     /* Bestand setzen: neue Schachteln bauen (in Häppchen, damit nichts ruckelt), fehlende entfernen */
     async setRows(rows) {
-      const key = (r) => r.spiel + '|' + r.status, soll = new Set(rows.map(key));
+      const key = (r) => r.spiel + '|' + r.status + '|' + (r.foto || ''), soll = new Set(rows.map(key));
       for (const a in serie) delete serie[a]; for (const r of rows) { const a = teile(r.spiel)[0]; serie[a] = (serie[a] || 0) + 1; }
       for (const [n, b] of bekannt) if (!soll.has(n)) { kisten.remove(b.m); b.mats.forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); }); bekannt.delete(n); }
       let t = performance.now();

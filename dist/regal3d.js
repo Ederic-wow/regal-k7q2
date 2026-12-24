@@ -56,7 +56,7 @@
     };
     const zeichne = () => (kette = kette.then(async () => {
       if (!api) return;
-      const rows = eigene(), key = rows.map((r) => r.spiel + '|' + r.status).join('\n');
+      const rows = eigene(), key = rows.map((r) => r.spiel + '|' + r.status + '|' + (r.foto || '')).join('\n');
       if (key !== stand) { stand = key; await api.setRows(rows); }
       filtern();
     }).catch(abbruch));
