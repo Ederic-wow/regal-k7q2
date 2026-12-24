@@ -13,6 +13,15 @@
   const nums = (v) => String(v || '').split(/[^0-9]+/).filter(Boolean).map(Number);
   const shortDate = (iso) => { const d = new Date(iso + 'T12:00:00'); return isNaN(d) ? iso : d.toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: '2-digit'}); };
 
+  /* Wie gut klappt es mit n Personen? BGG-Votum: 'top' (beste Anzahl), 'gut' (empfohlen), 'nein' (Votum da, aber nicht empfohlen), '' (kein Votum) */
+  const ZU = ['', 'allein', 'zu zweit', 'zu dritt', 'zu viert', 'zu fünft', 'zu sechst', 'zu siebt', 'zu acht'];
+  const stufe = (r, n) => {
+    const e = nums(r.empfohlen);
+    if (nums(r.beste).includes(n)) return 'top';
+    if (e.includes(n) || (Number(r.min) === n && Number(r.max) === n)) return 'gut'; /* nur für genau diese Anzahl gemacht */
+    return e.length ? 'nein' : '';
+  };
+  const RANG = {top: 0, gut: 0, '': 1, nein: 2};
   /* Reine Auswahl-Logik (auch für den Test): rows = Sammlung, plays = Partienliste, gone = abgegebene Namen */
   const vorschlaege = (rows, plays, gone, st) => {
     const last = new Map(), count = new Map();
@@ -27,8 +36,8 @@
       .filter((r) => !st.zeit || !(Number(r.dauer) > 0) || Number(r.dauer) <= st.zeit)
       .filter((r) => { const m = st.stimmung && STIMMUNG.find((x) => x.v === st.stimmung), g = Number(r.gewicht); return !m || !(g > 0) || (g >= m.von && g < m.bis); })
       .filter((r) => !st.beste || nums(r.beste).includes(st.n))
-      .map((r) => ({row: r, last: last.get(r.spiel) || '', n: count.get(r.spiel) || 0, beste: nums(r.beste).includes(st.n), dauerUnklar: !(Number(r.dauer) > 0)}))
-      .sort((a, b) => a.last.localeCompare(b.last) || (Number(b.row.bgg) || 0) - (Number(a.row.bgg) || 0) || a.row.spiel.localeCompare(b.row.spiel, 'de'));
+      .map((r) => ({row: r, last: last.get(r.spiel) || '', n: count.get(r.spiel) || 0, stufe: stufe(r, st.n), dauerUnklar: !(Number(r.dauer) > 0)}))
+      .sort((a, b) => RANG[a.stufe] - RANG[b.stufe] || a.last.localeCompare(b.last) || (Number(b.row.bgg) || 0) - (Number(a.row.bgg) || 0) || a.row.spiel.localeCompare(b.row.spiel, 'de'));
   };
 
   window.SpieleregalHeute = (ctx) => {
@@ -66,7 +75,8 @@
         const meta = [(v.row.min === v.row.max ? v.row.min : v.row.min + '–' + v.row.max) + ' P.', Number(v.row.dauer) > 0 ? v.row.dauer + ' Min.' : 'Dauer ?'];
         tx.append(h('b', null, v.row.spiel), h('small', null, meta.join(' · ')));
         const when = h('span', 'wh-when' + (v.last ? '' : ' is-never'), v.last ? 'zuletzt ' + shortDate(v.last) : 'noch nie gespielt');
-        if (v.beste) when.append(h('i', 'wh-best', 'beste Anzahl'));
+        if (v.stufe === 'top' || v.stufe === 'gut') when.append(h('i', 'wh-best' + (v.stufe === 'top' ? ' is-top' : ''), v.stufe + ' ' + ZU[st.n]));
+        else tx.append(h('small', 'wh-vot', v.stufe ? 'geht, aber laut BGG ' + ZU[st.n] + ' nicht empfohlen' : 'BGG-Votum ' + ZU[st.n] + ' unbekannt'));
         b.append(cv, tx, when);
         li.append(b);
         return li;
@@ -91,7 +101,7 @@
         best.setAttribute('aria-pressed', String(st.beste));
         const plays = ctx.partien && ctx.partien.playsList ? ctx.partien.playsList() : [];
         const vs = vorschlaege(ctx.rows, plays, ctx.goneNames ? ctx.goneNames() : [], st);
-        info.textContent = vs.length ? vs.length + (vs.length === 1 ? ' Spiel passt' : ' Spiele passen') + '. Am längsten nicht gespielte zuerst, antippen öffnet die Details.'
+        info.textContent = vs.length ? vs.length + (vs.length === 1 ? ' Spiel passt' : ' Spiele passen') + '. Zuerst, was laut BGG ' + ZU[st.n] + ' gut klappt, davon das am längsten nicht gespielte.'
           : 'Kein eigenes Spiel passt. Zeit und Stimmung auf „egal“ stellen oder „beste Anzahl“ ausschalten.';
         if (zufall && !vs.some((v) => v.row.spiel === zufall)) zufall = null;
         hit.replaceChildren(); hit.hidden = !zufall;
@@ -103,7 +113,8 @@
         more.hidden = vs.length <= MAX; more.textContent = 'Alle ' + vs.length + ' zeigen';
         rnd.onclick = () => {
           if (!vs.length) return;
-          const pool = vs.length > 1 && zufall ? vs.filter((v) => v.row.spiel !== zufall) : vs;
+          const gute = vs.filter((v) => v.stufe !== 'nein'), alle = gute.length ? gute : vs; /* nicht Empfohlenes nur, wenn sonst nichts passt */
+          const pool = alle.length > 1 && zufall ? alle.filter((v) => v.row.spiel !== zufall) : alle;
           zufall = pool[pick(pool.length)].row.spiel;
           if (navigator.vibrate) navigator.vibrate(20);
           draw();
@@ -129,5 +140,5 @@
     };
     return {ready, open};
   };
-  window.SpieleregalHeute.vorschlaege = vorschlaege;
+  window.SpieleregalHeute.vorschlaege = vorschlaege; window.SpieleregalHeute.stufe = stufe;
 })();

@@ -94,6 +94,11 @@
     const num = (x, d) => (x == null || x === '' || isNaN(Number(x)) ? '' : Number(x).toLocaleString('de-DE', {minimumFractionDigits: d, maximumFractionDigits: d}));
     const money = (b, cur) => (b == null || b === '' ? '' : Number(b).toLocaleString('de-DE', {style: 'currency', currency: String(cur || 'EUR').toUpperCase()}));
     const fmtDate = (s) => { const d = new Date(String(s) + 'T00:00:00'); return isNaN(d) ? String(s || '') : d.toLocaleDateString('de-DE', {day: 'numeric', month: 'short', year: 'numeric'}); };
+    /* BGG-Votum zur Spielerzahl; empfohlen enthält auch die besten, die stehen schon vorn */
+    const votum = (r) => {
+      const l = (v) => String(v || '').split(/[^0-9]+/).filter(Boolean), b = l(r.beste), g = l(r.empfohlen).filter((n) => !b.includes(n));
+      return [b.length ? 'am besten zu ' + b.join(', ') : '', g.length ? (b.length ? 'auch gut zu ' : 'gut zu ') + g.join(', ') : ''].filter(Boolean).join(' · ');
+    };
     const fact = (label, value, small) => { const d = h('div'); d.append(h('b', null, label), h('span', null, value)); if (small) d.append(h('small', null, small)); return d; };
     const row = (k, v) => { const d = h('div', 'sr-det-row'); d.append(h('span', null, k), h('b', null, v)); return d; };
     const neuOf = (name) => ((ctx.preise && Array.isArray(ctx.preise.neu)) ? ctx.preise.neu.find((n) => n.spiel === name) : null) || null;
@@ -147,7 +152,7 @@
       if (r.status) main.append(h('span', 'sr-det-status', r.status));
 
       const facts = h('div', 'sr-det-facts');
-      if (r.min || r.max) facts.append(fact('Spieler', r.min === r.max ? String(r.min) : r.min + '–' + r.max, r.beste ? 'am besten zu ' + String(r.beste).replace(/,/g, ', ') : ''));
+      if (r.min || r.max) facts.append(fact('Spieler', r.min === r.max ? String(r.min) : r.min + '–' + r.max, votum(r)));
       if (r.dauer_text || r.dauer) facts.append(fact('Dauer', r.dauer_text || r.dauer + ' Min.'));
       if (r.gewicht) facts.append(fact('Gewicht', num(r.gewicht, 2) + ' / 5', 'BGG'));
       if (r.bgg) facts.append(fact('Wertung', num(r.bgg, 2), 'BGG'));
