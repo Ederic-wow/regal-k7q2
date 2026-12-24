@@ -328,8 +328,8 @@
   /* ---------------- App-Rahmen: Kopfleiste, Reiter unten am Handy, aktueller Reiter ---------------- */
   const SVGNS = 'http://www.w3.org/2000/svg';
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-  const SHORT = {regal: 'Regal', partien: 'Partien', wunsch: 'Merken', statistik: 'Statistik', geld: 'Geld', abgaenge: 'Abgänge'};
-  const NAMES = {regal: 'Regal', partien: 'Partien', wunsch: 'Merkliste', statistik: 'Statistik', geld: 'Geld', abgaenge: 'Abgänge'};
+  const SHORT = {regal: 'Regal', partien: 'Partien', wunsch: 'Wünsche', statistik: 'Statistik', geld: 'Geld', abgaenge: 'Abgänge'};
+  const NAMES = {regal: 'Regal', partien: 'Partien', wunsch: 'Wunschliste', statistik: 'Statistik', geld: 'Geld', abgaenge: 'Abgänge'};
 
   /* Vor dem Start der Seitenskripte: Legende der Regalansicht als kleine gezeichnete Schlüssel */
   const shellInject = (frag) => {

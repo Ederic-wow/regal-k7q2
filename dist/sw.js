@@ -1,5 +1,5 @@
 /* Service Worker: App-Dateien offline (Cache je Version), data.enc immer zuerst aus dem Netz, sonst aus dem Cache. */
-const VERSION = '20261224-d7befc3ae0';
+const VERSION = '20261224-314d558d0a';
 const SHELL = 'spieleregal-app-' + VERSION;
 const DATA = 'spieleregal-daten';
 const FILES = ['./', 'index.html', 'app.js', 'partien.js', 'wertung.js', 'joker.js', 'jahr.js', 'regalwert.js', 'foto.js', 'aenderungen.js', 'abgaenge.js', 'detail.js', 'wuerfel.js', 'wuerfel-gl.js', 'three/three.module.min.js', 'three/three.core.js', 'three/RoomEnvironment.js', 'heute.js', 'regal3d.js', 'regal3d-gl.js', 'bericht.js', 'app.css', 'd3.min.js', 'manifest.webmanifest',
