@@ -17,6 +17,8 @@
     : r.status === 'Will kaufen' ? (r.urteil || 'offen') : '';
   /* Vergleich von Namen ohne Groß/klein, Akzente und Satzzeichen (gegen doppelte Spiele) */
   const kern = (s) => String(s || '').toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
+  /* Datum (Ortszeit) als JJJJ-MM-TT, für "seit wann auf der Wunschliste" */
+  const tag = (am) => { const d = am ? new Date(am) : new Date(); return isNaN(d) ? '' : d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   const daheim = (k) => k === 'regal' || k === 'unterwegs';
 
   /* Reine Logik, auch für den Test: zwei Stände je Feld zusammenführen, der neuere gewinnt */
@@ -44,7 +46,7 @@
 
     /* ---------- Schicht über den Daten ---------- */
     const kauf = () => { const p = ctx.preise; if (!p) return null; if (!p.kauf) p.kauf = {}; if (!p.kauf.einzeln) p.kauf.einzeln = {}; return p.kauf; };
-    const orig = new Map(ctx.allRows.map((r) => [r.spiel, {status: r.status, urteil: r.urteil || '', kaufnotiz: r.kaufnotiz || '', notiz: r.notiz || '', cover: r.cover, kauf: kauf() ? kauf().einzeln[r.spiel] : undefined}]));
+    const orig = new Map(ctx.allRows.map((r) => [r.spiel, {status: r.status, urteil: r.urteil || '', kaufnotiz: r.kaufnotiz || '', notiz: r.notiz || '', seit: r.seit || '', cover: r.cover, kauf: kauf() ? kauf().einzeln[r.spiel] : undefined}]));
     const stand = () => mische(mische(new Map(), Array.from(S.site.values())), Array.from(S.known.values()));
     const feld = (rec, k) => { const x = rec && rec.f[k]; return x && !x.weg ? x : null; };
     /* Fotos: entschlüsselt als Objekt-URL, verschlüsselt auf dem Gerät gemerkt */
@@ -105,6 +107,8 @@
         const bild = urls.get(fotoVon(rec)); r.cover = bild || o.cover; r.foto = bild ? fotoVon(rec) : '';
         const s = feld(rec, 'status'), status = s ? s.v : o.status;
         if (abg) abg.basis(r.spiel, status); else r.status = status;
+        const n = eigene.has(r.spiel) ? feld(rec, 'neu') : null; /* selbst angelegt: Tag des Anlegens; vom Regal auf die Liste gestellt: Tag des Verschiebens */
+        r.seit = n ? n.v.seit || tag(n.am) : s && /^Will/.test(status) && !/^Will/.test(o.status) ? tag(s.am) : o.seit;
         if (k) {
           const p = feld(rec, 'kauf');
           if (p && p.v != null) k.einzeln[r.spiel] = Object.assign({}, o.kauf, {betrag: Number(p.v), waehrung: 'EUR', ca: false, rechnung: ''});
@@ -366,7 +370,8 @@
           if (Number.isNaN(v.dauer)) return fehler('Dauer bitte in Minuten, z. B. 90.', dauerEl);
           if (Number.isNaN(v.gewicht)) return fehler('Gewicht bitte von 1 bis 5, z. B. 2,5.', gewEl);
           if (Number.isNaN(v.bgg)) return fehler('BGG-Wertung bitte von 1 bis 10, z. B. 7,8.', bggEl);
-          if (neuesSpiel || JSON.stringify(v) !== JSON.stringify(wert(name, 'neu'))) neu.neu = v;
+          const alt = wert(name, 'neu'), seit = neuesSpiel ? tag() : alt && alt.seit; if (seit) v.seit = seit;
+          if (neuesSpiel || JSON.stringify(v) !== JSON.stringify(alt)) neu.neu = v;
         }
         if (!preisFeld.hidden && preis.value.trim() !== preisAlt) {
           if (roh && !/^\d+(\.\d{1,2})?$/.test(roh)) return fehler('Preis bitte als Zahl, z. B. 35 oder 12,50.', preis);
